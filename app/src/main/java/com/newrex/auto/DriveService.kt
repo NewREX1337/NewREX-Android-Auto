@@ -32,20 +32,40 @@ class DriveService : Service() {
             else startForeground(ID, n)
         } catch (_: Throwable) {
             stopSelf()
+            return START_NOT_STICKY
         }
+        foreground = true
+        starting = false
+        // Ön plana geçmeden önce kapatılması istendiyse şimdi kapat (yoksa Android uygulamayı çökertiyor)
+        if (pendingStop) { pendingStop = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        foreground = false
+        super.onDestroy()
     }
 
     companion object {
         private const val CHANNEL = "drive"
         private const val ID = 31
+        @Volatile private var foreground = false
+        @Volatile private var pendingStop = false
+        @Volatile private var starting = false
 
         fun start(context: Context) {
             if (!DriveState.hasLocationPermission(context)) return
-            runCatching { context.startForegroundService(Intent(context, DriveService::class.java)) }
+            pendingStop = false
+            runCatching { context.startForegroundService(Intent(context, DriveService::class.java)); starting = true }
         }
 
+        /**
+         * Servis daha ön plana geçmeden (araç bağlantısı hemen koptuğunda) durdurulursa Android uygulamayı
+         * çökertiyor; o durumda servis ön plana geçince kendini kapatır.
+         */
         fun stop(context: Context) {
+            if (starting && !foreground) { pendingStop = true; return }
+            starting = false
             runCatching { context.stopService(Intent(context, DriveService::class.java)) }
         }
     }

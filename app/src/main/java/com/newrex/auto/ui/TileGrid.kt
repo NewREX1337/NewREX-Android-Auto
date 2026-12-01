@@ -198,3 +198,29 @@ fun Context.verticalList(adapter: RecyclerView.Adapter<*>) = RecyclerView(this).
     this.adapter = adapter
     overScrollMode = RecyclerView.OVER_SCROLL_NEVER
 }
+
+/**
+ * Dikey liste, üstünde ve altında küçük yukarı/aşağı tuşlarıyla. Araç ekranında kaydırma her yerde
+ * çalışmadığı için (Android Auto kaydırmanın yerini söylemiyor) listeyi tuşla da kaydırılabilir yapar.
+ */
+fun Context.listWithArrows(list: RecyclerView): android.view.View = android.widget.LinearLayout(this).apply {
+    orientation = android.widget.LinearLayout.VERTICAL
+    fun arrow(up: Boolean) = circleButton(if (up) com.newrex.auto.R.drawable.ic_expand_less else com.newrex.auto.R.drawable.ic_expand_more,
+        36, bg = 0x22FFFFFF) {
+        list.smoothScrollBy(0, (if (up) -1 else 1) * (list.height * 0.8f).toInt())
+    }
+    val upBtn = arrow(true)
+    val downBtn = arrow(false)
+    addView(upBtn, android.widget.LinearLayout.LayoutParams(dp(36), dp(36)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL; bottomMargin = dp(4) })
+    addView(list, android.widget.LinearLayout.LayoutParams(MATCH, 0, 1f))
+    addView(downBtn, android.widget.LinearLayout.LayoutParams(dp(36), dp(36)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL; topMargin = dp(4) })
+    // Liste sığıyorsa ya da uçtaysa ilgili tuş sönük
+    fun refresh() {
+        upBtn.alpha = if (list.canScrollVertically(-1)) 1f else 0.3f
+        downBtn.alpha = if (list.canScrollVertically(1)) 1f else 0.3f
+    }
+    list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+        override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = refresh()
+    })
+    list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refresh() }
+}

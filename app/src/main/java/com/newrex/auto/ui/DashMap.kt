@@ -31,8 +31,7 @@ import java.util.Locale
 
 /**
  * Göstergenin ortasındaki harita: OpenFreeMap'in ücretsiz vektör haritası, yazısız gece stili. Konum işareti alt
- * ortada sabit durur, harita gidiş yönüne döner ve konumlar arası yumuşakça kayar; bu yolculukta geçilen yol tema
- * renginde iz bırakır. Harita bilgisi internetten gelir; konum hiçbir yere gönderilmez (sadece harita parçaları
+ * ortada sabit durur, harita gidiş yönüne döner ve konumlar arası yumuşakça kayar. Harita bilgisi internetten gelir; konum hiçbir yere gönderilmez (sadece harita parçaları
  * indirilir).
  */
 class DashMap(context: Context) : FrameLayout(context) {
@@ -43,7 +42,6 @@ class DashMap(context: Context) : FrameLayout(context) {
     private var lastDest: Triple<Double, Double, String>? = null
     private var bearing = 0.0
     private var destroyed = false
-    private val trail = ArrayList<DoubleArray>()
     private val handler = Handler(Looper.getMainLooper())
     private val overlay = Marker(context)
 
@@ -52,15 +50,70 @@ class DashMap(context: Context) : FrameLayout(context) {
     /** Kullanıcının seçtiği yakınlık; null ise hıza göre otomatik. */
     private var userZoom: Double? = null
     private val dd = context.resources.displayMetrics.density
-    private val recenterBtn = context.circleButton(com.newrex.auto.R.drawable.ic_place, 44, bg = 0xE6101218.toInt(), tint = gaugeAccent()) { recenter() }
-        .apply { visibility = View.GONE }
+    private val recenterBtn = context.circleButton(com.newrex.auto.R.drawable.ic_place, 50, bg = 0xE6101218.toInt(), tint = gaugeAccent()) { recenter() }
+        .apply { visibility = View.INVISIBLE }
+    private val rotateModeBtn = android.widget.FrameLayout(context).apply {
+        addView(context.circleButton(com.newrex.auto.R.drawable.ic_explore, 50, bg = 0xF02A3042.toInt()) { setRotateMode(!rotateMode) },
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+    /** Çevirme modu açık mı. */
+    private var rotateMode = false
+    private val rotateOff = Runnable { setRotateMode(false) }
+
+    /**
+     * Çevirme modu: Android Auto iki parmakla çevirmeyi uygulamalara iletmiyor; bu modda tek parmakla sağa-sola (ya da
+     * yukarı-aşağı) kaydırmak haritayı döndürür. 4 sn dokunulmazsa ya da düğmeye yeniden basılınca kapanır.
+     */
+    private fun setRotateMode(on: Boolean) {
+        rotateMode = on
+        handler.removeCallbacks(rotateOff)
+        rotateModeBtn.background = if (on) rounded(0, 25 * dd, (3 * dd).toInt(), gaugeAccent()) else null
+        if (on) {
+            handler.postDelayed(rotateOff, 4000)
+            MapGestures.onScroll = rotateScroll
+            setFree(true)
+        } else if (MapGestures.onScroll === rotateScroll) MapGestures.onScroll = null
+        invalidate()
+    }
+
+    private val rotateScroll: (Float, Float) -> Boolean = { dx, dy ->
+        val m = map
+        if (!rotateMode || m == null) false
+        else {
+            // Kaydırma miktarı derece olarak (yatay ve dikey birlikte; ekranın genişliği kadar kaydırma ≈ 180°)
+            val deg = (dx - dy) * 180.0 / width.coerceAtLeast(1)
+            m.moveCamera(CameraUpdateFactory.bearingTo((m.cameraPosition.bearing + deg + 360.0) % 360.0))
+            setFree(true)
+            handler.removeCallbacks(rotateOff)
+            handler.postDelayed(rotateOff, 4000)
+            true
+        }
+    }
+
+    /** Çevirme düğmeleri (sola/sağa 30°): harita çok darsa (yanda kart açıkken) gizlenir, yazıların üstüne binmesin. */
+    private val rotateRow = android.widget.LinearLayout(context)
+    /**
+     * Haritanın en sağında, dikeyde ortalı: en sağda büyüt / küçült / konumuma dön, hemen solunda sola / sağa çevir.
+     * Araçta parmakla rahat basılsın diye büyük (50 dp).
+     */
     private val controls = android.widget.LinearLayout(context).apply {
-        orientation = android.widget.LinearLayout.VERTICAL
-        gravity = android.view.Gravity.CENTER_HORIZONTAL
-        val s = (44 * dd).toInt()
-        addView(context.circleButton(com.newrex.auto.R.drawable.ic_add, 44, bg = 0xE6101218.toInt()) { zoomBy(1.0) }, lp(s, s))
-        addView(context.circleButton(com.newrex.auto.R.drawable.ic_remove, 44, bg = 0xE6101218.toInt()) { zoomBy(-1.0) }, lp(s, s).margins(t = (10 * dd).toInt()))
-        addView(recenterBtn, lp(s, s).margins(t = (10 * dd).toInt()))
+        orientation = android.widget.LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        val s = (50 * dd).toInt(); val g = (10 * dd).toInt()
+        val bg = 0xF02A3042.toInt()   // koyu haritada belli olsun
+        addView(rotateRow.apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            // Çevirme modu: açıkken haritayı tek parmakla sağa/sola kaydırmak onu döndürür
+            addView(rotateModeBtn, lp(s, s).margins(b = g))
+            addView(context.circleButton(com.newrex.auto.R.drawable.ic_rotate_left, 50, bg = bg) { rotateBy(-30.0) }, lp(s, s))
+            addView(context.circleButton(com.newrex.auto.R.drawable.ic_rotate_right, 50, bg = bg) { rotateBy(30.0) }, lp(s, s).margins(t = g))
+        }, lp(WRAP, WRAP).margins(r = g))
+        addView(android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(context.circleButton(com.newrex.auto.R.drawable.ic_add, 50, bg = bg) { zoomBy(1.0) }, lp(s, s))
+            addView(context.circleButton(com.newrex.auto.R.drawable.ic_remove, 50, bg = bg) { zoomBy(-1.0) }, lp(s, s).margins(t = g))
+            addView(recenterBtn, lp(s, s).margins(t = g))
+        }, lp(WRAP, WRAP))
     }
     private val freeEnd = Runnable { recenter() }
 
@@ -72,7 +125,10 @@ class DashMap(context: Context) : FrameLayout(context) {
             freeUntil = android.os.SystemClock.uptimeMillis() + 30_000
             handler.postDelayed(freeEnd, 30_000)
         } else freeUntil = 0L
-        recenterBtn.visibility = if (free) View.VISIBLE else View.GONE
+        recenterBtn.visibility = if (free) View.VISIBLE else View.INVISIBLE
+        // Konum noktası sadece elle gezinirken: takipte ok işareti konumu gösterir; ikisi birden olunca kamera kayarken
+        // nokta okun önünde "rastgele işaret" gibi görünüyordu
+        style?.getLayer("me")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (free) "visible" else "none"))
         if (overlay.free != free) { overlay.free = free; overlay.invalidate() }
         invalidate()
     }
@@ -84,6 +140,21 @@ class DashMap(context: Context) : FrameLayout(context) {
     }
 
     /** + / − tuşları ve araç ekranında iki parmakla büyütme. */
+    /** Düğmeler görünsün mü (Sport göstergedeki küçük haritada yazıların üstüne binmesin diye kapatılır). */
+    var showControls = true
+        set(v) { field = v; controls.visibility = if (v) View.VISIBLE else View.GONE }
+
+    /** Sağ kenardan bu oranda içeride durur (gösterge kenarı haritayı soldurduğunda +/- görünür kalsın). */
+    var controlsInsetFrac = 0f
+        set(v) { field = v; placeControls() }
+
+    private fun placeControls() {
+        val lp = controls.layoutParams as? LayoutParams ?: return
+        lp.rightMargin = (10 * resources.displayMetrics.density).toInt() + (width * controlsInsetFrac).toInt()
+        controls.layoutParams = lp
+        rotateRow.visibility = if (width in 1 until (300 * dd).toInt()) View.GONE else View.VISIBLE
+    }
+
     fun zoomBy(dz: Double) {
         val m = map ?: return
         val z = (m.cameraPosition.zoom + dz).coerceIn(4.0, 19.0)
@@ -132,7 +203,8 @@ class DashMap(context: Context) : FrameLayout(context) {
         addView(mapView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(overlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(controls, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
-            android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL).apply { rightMargin = (14 * context.resources.displayMetrics.density).toInt() })
+            android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL).apply { rightMargin = (10 * context.resources.displayMetrics.density).toInt() })
+        addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ -> if (r - l != or_ - ol) placeControls() }
         addView(destLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
             android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply { topMargin = (44 * resources.displayMetrics.density).toInt() })
         mapView.onCreate(null)
@@ -147,7 +219,7 @@ class DashMap(context: Context) : FrameLayout(context) {
             m.uiSettings.isDoubleTapGesturesEnabled = true
             m.uiSettings.isAttributionEnabled = false
             m.uiSettings.isLogoEnabled = false
-            m.setStyle(Style.Builder().fromJson(styleJson())) { st -> style = st; follow(force = true) }
+            loadStyle()
         }
     }
 
@@ -177,32 +249,100 @@ class DashMap(context: Context) : FrameLayout(context) {
         canvas.drawRect(0f, 0f, w, h, maskPaint)
         // Hedef etiketi soluklaşmasın: maskeden sonra yeniden çizilir
         if (destLabel.visibility == View.VISIBLE) drawChild(canvas, destLabel, drawingTime)
-        drawChild(canvas, controls, drawingTime)
+        if (controls.visibility == View.VISIBLE) drawChild(canvas, controls, drawingTime)
+    }
+
+    /** Yüklü stilin anahtarı (harita rengi, tema rengi, trafik var mı); değişince stil yeniden yüklenir. */
+    private var styleKey = ""
+    private fun currentStyleKey() = "${com.newrex.auto.data.Prefs.mapStyle}|${gaugeAccent()}|${com.newrex.auto.data.TomTom.has}"
+
+    /** Stili (yeniden) yükler; rota ve hedef yeni stile yeniden çizilir. */
+    fun loadStyle() {
+        val m = map ?: return
+        styleKey = currentStyleKey()
+        style = null
+        destKey = null
+        m.setStyle(Style.Builder().fromJson(styleJson())) { st ->
+            style = st
+            lastFix = null
+            follow(force = true)
+            if (!following()) st.getLayer("me")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility("visible"))
+        }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (destroyed) return
-        mapView.onStart(); mapView.onResume()
+        // Bu arada harita rengi / tema / TomTom anahtarı değiştiyse yeni haliyle açılsın
+        if (map != null && styleKey != currentStyleKey()) loadStyle()
+        mapView.onStart(); mapView.onResume(); running = true
         handler.post(tick)
-        pinch = { f -> zoomBy(kotlin.math.ln(f.toDouble()) / kotlin.math.ln(2.0)) }
+        pinch = { fx, fy, f -> pinchZoom(fx, fy, f) }
         MapGestures.onScale = pinch
     }
 
-    private var pinch: ((Float) -> Unit)? = null
+    /**
+     * Sayfa gizlenip yeniden gösterildiğinde (ör. tam ekran haritadan dönünce) pencereden ayrılmadığı için
+     * onAttachedToWindow gelmiyor; görünür olunca harita rengi değiştiyse stil burada yenilenir.
+     */
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible && !destroyed && map != null && styleKey != currentStyleKey()) loadStyle()
+    }
+
+    private var pinch: ((Float, Float, Float) -> Unit)? = null
+
+    /** Parmak hareketi sürerken varılacak yakınlık (adımlar birbirine eklenir, harita oraya yumuşakça kayar). */
+    private var pinchTarget: Double? = null
+    private val pinchEnd = Runnable { pinchTarget = null }
+
+    /**
+     * İki parmakla büyütme. Android Auto hareketi seyrek adımlarla (saniyede birkaç kez) gönderiyor; her adımı anında
+     * uygulamak "kademeli" sıçrama gibi görünüyordu. Adımlar bir hedefte toplanır ve harita her adımda o hedefe kısa
+     * bir animasyonla kayar; böylece yakınlaşma akıcı olur.
+     */
+    private fun pinchZoom(fx: Float, fy: Float, f: Float) {
+        val m = map ?: return
+        if (f <= 0f) return
+        val dz = kotlin.math.ln(f.toDouble()) / kotlin.math.ln(2.0)
+        val base = pinchTarget ?: m.cameraPosition.zoom
+        val z = (base + dz).coerceIn(4.0, 19.0)
+        if (z == base) return
+        pinchTarget = z
+        handler.removeCallbacks(pinchEnd)
+        handler.postDelayed(pinchEnd, 450)
+        if (following()) userZoom = z else setFree(true)
+        m.easeCamera(CameraUpdateFactory.zoomTo(z), 180, false)
+    }
+
+    /** Haritayı çevir (Android Auto iki parmakla çevirmeyi uygulamalara iletmiyor; bu yüzden düğmeyle). */
+    fun rotateBy(deg: Double) {
+        val m = map ?: return
+        setFree(true)
+        m.easeCamera(CameraUpdateFactory.bearingTo((m.cameraPosition.bearing + deg + 360.0) % 360.0), 250)
+    }
 
     override fun onDetachedFromWindow() {
         if (MapGestures.onScale === pinch) MapGestures.onScale = null
+        if (rotateMode) setRotateMode(false)
         handler.removeCallbacks(freeEnd)
         handler.removeCallbacks(tick)
-        if (!destroyed) { mapView.onPause(); mapView.onStop() }
+        if (!destroyed && running) { mapView.onPause(); mapView.onStop(); running = false }
         super.onDetachedFromWindow()
     }
 
+    /** Harita çiziliyor mu (onResume ile onPause arası). */
+    private var running = false
+
+    /**
+     * Haritayı kapatır. Ekrandayken çağrılırsa önce çizim durdurulur (onPause/onStop); yoksa arka plandaki çizim
+     * iş parçacığı kapanmış haritaya dokunup uygulamayı çökertiyordu (tam ekrandan geri çıkarken).
+     */
     fun destroy() {
         if (destroyed) return
-        destroyed = true
         handler.removeCallbacks(tick)
+        if (running) { runCatching { mapView.onPause() }; runCatching { mapView.onStop() }; running = false }
+        destroyed = true
         map = null; style = null
         runCatching { mapView.onDestroy() }
     }
@@ -220,16 +360,6 @@ class DashMap(context: Context) : FrameLayout(context) {
         if (!force && fix === lastFix) return
         lastFix = fix
         if (fix != null) style?.getSourceAs<GeoJsonSource>("me")?.setGeoJson(Feature.fromGeometry(Point.fromLngLat(fix.longitude, fix.latitude)))
-        if (fix != null) {
-            val prev = trail.lastOrNull()
-            if (prev == null || distance(prev, fix) > 8f) {
-                trail += doubleArrayOf(fix.longitude, fix.latitude)
-                if (trail.size > 400) trail.removeAt(0)
-                style?.getSourceAs<GeoJsonSource>("trail")?.let { src ->
-                    if (trail.size >= 2) src.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(trail.map { Point.fromLngLat(it[0], it[1]) })))
-                }
-            }
-        }
         val speed = DriveState.speedKmh.value ?: 0f
         if (!force && !following()) return
         val zoom = if (fix == null) 5.0 else userZoom ?: when { speed < 35 -> 15.6; speed < 80 -> 15.0; else -> 14.4 }
@@ -249,7 +379,12 @@ class DashMap(context: Context) : FrameLayout(context) {
     // ---- Yol üzerinden rota (OSRM, ücretsiz açık kaynak rota servisi; sadece başlangıç ve hedef gönderilir) ----
 
     private class Route(val points: List<Point>, val meters: Double, val seconds: Double, val dest: Triple<Double, Double, String>,
-        val delay: Double = 0.0, val traffic: Boolean = false)
+        val delay: Double = 0.0, val traffic: Boolean = false, val jams: List<IntArray> = emptyList()) {
+        /** Aracın rotada geldiği yer (nokta sırası); sadece ileri gider, rota kendine yaklaşsa da geri/ileri sıçramaz. */
+        var progress = 0
+    }
+    /** Şu an hesaplanan rotanın hedefi (başka hedef seçilirse eski hesap beklenmez). */
+    @Volatile private var routingFor: Triple<Double, Double, String>? = null
     @Volatile private var route: Route? = null
     @Volatile private var routing = false
     private var routeAt = 0L
@@ -257,23 +392,56 @@ class DashMap(context: Context) : FrameLayout(context) {
         okhttp3.OkHttpClient.Builder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS).readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
-    /** Rota yoksa, hedef değiştiyse ya da araç rotadan 120 m'den fazla saptıysa (en sık 20 sn'de bir) yeniden hesaplar. */
+    private var offCount = 0
+    /** Bu hedef için rota alınamadı (o zaman düz çizgi gösterilir). */
+    private var routeFailedFor: Triple<Double, Double, String>? = null
+
+    /**
+     * Rota yoksa, hedef değiştiyse ya da araç rotadan saptıysa yeniden hesaplar. Sapma: art arda iki konumda rotaya
+     * 40 m'den (GPS kötüyse biraz daha) uzak olmak; o zaman 6 sn içinde yeni rota. Yeni rota aracın gittiği yönü
+     * bilir, böylece "geri dön" yerine ileriden yol bulur.
+     */
     private fun ensureRoute(fix: Location, dest: Triple<Double, Double, String>) {
         val r = route
         val now = android.os.SystemClock.uptimeMillis()
-        val off = r != null && r.dest == dest && offRoute(fix, r.points) > 120f
+        val limit = maxOf(40f, if (fix.hasAccuracy()) fix.accuracy * 1.5f else 40f).coerceAtMost(90f)
+        val farNow = r != null && r.dest == dest && offRoute(fix, r.points) > limit
+        offCount = if (farNow) offCount + 1 else 0
+        val off = offCount >= 2
         // Trafikli rotada varış süresi 5 dakikada bir tazelenir (trafik değişir)
         val stale = r != null && r.traffic && now - routeAt > 300_000
-        if (routing || (r != null && r.dest == dest && !off && !stale) || now - routeAt < 20_000 && r?.dest == dest) return
+        val minGap = if (off) 6_000 else 20_000
+        if ((routing && routingFor == dest) || (r != null && r.dest == dest && !off && !stale) || now - routeAt < minGap && r?.dest == dest) return
         routing = true
+        routingFor = dest
         routeAt = now
-        Thread {
-            val tt = com.newrex.auto.data.TomTom.route(fix.latitude, fix.longitude, dest.first, dest.second)?.let { t ->
-                Route(t.points.map { Point.fromLngLat(it[0], it[1]) }, t.meters, t.seconds, dest, t.delaySeconds, traffic = true)
+        offCount = 0
+        // Yön: araç hareket ediyorsa GPS'in verdiği gidiş yönü
+        val heading = if (fix.hasBearing() && fix.hasSpeed() && fix.speed > 2f) fix.bearing.toInt().mod(360) else null
+        val gotTraffic = java.util.concurrent.atomic.AtomicBoolean(false)
+        val pending = java.util.concurrent.atomic.AtomicInteger(if (com.newrex.auto.data.TomTom.has) 2 else 1)
+        fun deliver(result: Route?, fromTomTom: Boolean) = handler.post {
+            val last = pending.decrementAndGet() == 0
+            if (last) { routing = false; if (routingFor == dest) routingFor = null }
+            if (com.newrex.auto.data.Prefs.destination() != dest) return@post
+            when {
+                result != null && fromTomTom -> { gotTraffic.set(true); route = result; routeFailedFor = null }
+                // Ücretsiz rota sadece TomTom'unki henüz gelmediyse kullanılır
+                result != null && !gotTraffic.get() -> { route = result; routeFailedFor = null }
+                result == null && last && route?.dest != dest -> routeFailedFor = dest
             }
+            showDestination(lastFix)
+        }
+        if (com.newrex.auto.data.TomTom.has) Thread {
+            val tt = com.newrex.auto.data.TomTom.route(fix.latitude, fix.longitude, dest.first, dest.second, heading)?.let { t ->
+                Route(t.points.map { Point.fromLngLat(it[0], it[1]) }, t.meters, t.seconds, dest, t.delaySeconds, traffic = true, jams = t.jams)
+            }
+            deliver(tt, true)
+        }.start()
+        Thread {
             val url = String.format(Locale.US, "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
-                fix.longitude, fix.latitude, dest.second, dest.first)
-            val result = tt ?: runCatching {
+                fix.longitude, fix.latitude, dest.second, dest.first) + (heading?.let { "&bearings=$it,60;" } ?: "")
+            val free = runCatching {
                 routeHttp.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", "NewREX-Android-Auto").build()).execute().use { resp ->
                     val o = org.json.JSONObject(resp.body!!.string()).getJSONArray("routes").getJSONObject(0)
                     val coords = o.getJSONObject("geometry").getJSONArray("coordinates")
@@ -281,21 +449,34 @@ class DashMap(context: Context) : FrameLayout(context) {
                     Route(pts, o.getDouble("distance"), o.getDouble("duration"), dest)
                 }
             }.getOrNull()
-            handler.post {
-                routing = false
-                if (result != null && com.newrex.auto.data.Prefs.destination() == dest) { route = result; showDestination(lastFix) }
-            }
+            deliver(free, false)
         }.start()
     }
 
+    /**
+     * Araçla rota çizgisi arasındaki en kısa uzaklık (metre). Noktalara değil, iki nokta arasındaki parçalara bakılır:
+     * uzun düz yollarda noktalar yüzlerce metre aralıklı olduğundan, rotanın üstündeyken "saptın" sanılıyordu.
+     */
     private fun offRoute(fix: Location, pts: List<Point>): Float {
         var best = Float.MAX_VALUE
-        // Kabaca: en yakın rota noktasına uzaklık
-        for (i in pts.indices step 2) {
-            val d = fastDist(fix.latitude, fix.longitude, pts[i].latitude(), pts[i].longitude())
+        for (i in 0 until pts.size - 1) {
+            val d = segDist(fix.latitude, fix.longitude, pts[i], pts[i + 1])
             if (d < best) best = d
         }
+        if (pts.size == 1) best = fastDist(fix.latitude, fix.longitude, pts[0].latitude(), pts[0].longitude())
         return best
+    }
+
+    /** Noktanın a-b parçasına uzaklığı (metre, kısa mesafeler için düzlem yaklaşımı). */
+    private fun segDist(lat: Double, lng: Double, a: Point, b: Point): Float {
+        val k = kotlin.math.cos(Math.toRadians(lat))
+        val ax = (a.longitude() - lng) * k; val ay = a.latitude() - lat
+        val bx = (b.longitude() - lng) * k; val by = b.latitude() - lat
+        val dx = bx - ax; val dy = by - ay
+        val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+        val px = ax + t * dx; val py = ay + t * dy
+        return (Math.toRadians(kotlin.math.sqrt(px * px + py * py)) * 6_371_000.0).toFloat()
     }
 
     /** Hedef işareti, hedefe kesikli çizgi ve üstteki etiket. */
@@ -309,6 +490,7 @@ class DashMap(context: Context) : FrameLayout(context) {
                 pointSrc.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
                 lineSrc.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
                 st.getSourceAs<GeoJsonSource>("route")?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
+                st.getSourceAs<GeoJsonSource>("routejam")?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
                 route = null
                 destKey = null
             }
@@ -325,15 +507,35 @@ class DashMap(context: Context) : FrameLayout(context) {
             ensureRoute(fix, dest)
             val rt = route?.takeIf { it.dest == dest }
             val routeSrc = st.getSourceAs<GeoJsonSource>("route")
+            // Hedefe varıldı: rota ve etiket kapanır
+            val toDest = FloatArray(1)
+            Location.distanceBetween(fix.latitude, fix.longitude, lat, lng, toDest)
+            if (toDest[0] < 35f) {
+                com.newrex.auto.data.Prefs.clearDestination()
+                destLabel.visibility = View.GONE
+                return
+            }
             if (rt != null) {
-                // Yol üzerinden rota: sadece aracın önünde kalan kısmı çizilir
-                var nearest = 0; var bestD = Float.MAX_VALUE
-                rt.points.forEachIndexed { i, p ->
+                // Yol üzerinden rota: sadece aracın önünde kalan kısmı çizilir. En yakın nokta, son bilinen yerden
+                // ileriye doğru aranır (rota kendine yaklaşınca yanlışlıkla ileriye atlayıp rotayı kısaltmasın).
+                var nearest = rt.progress; var bestD = Float.MAX_VALUE
+                val from = (rt.progress - 3).coerceAtLeast(0)
+                val to = (rt.progress + 300).coerceAtMost(rt.points.size)
+                for (i in from until to) {
+                    val p = rt.points[i]
                     val dd = fastDist(fix.latitude, fix.longitude, p.latitude(), p.longitude())
                     if (dd < bestD) { bestD = dd; nearest = i }
                 }
+                rt.progress = nearest
                 val ahead = listOf(Point.fromLngLat(fix.longitude, fix.latitude)) + rt.points.drop(nearest)
                 routeSrc?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(ahead)))
+                // Rotanın önümüzdeki trafikli kısımları: turuncu (hafif/orta), kırmızı (ağır), koyu kırmızı (duruyor)
+                val jamFeatures = rt.jams.mapNotNull { j ->
+                    val a = maxOf(j[0], nearest); val b = minOf(j[1], rt.points.size - 1)
+                    if (b - a < 1) null
+                    else Feature.fromGeometry(LineString.fromLngLats(rt.points.subList(a, b + 1))).apply { addNumberProperty("lvl", j[2]) }
+                }
+                st.getSourceAs<GeoJsonSource>("routejam")?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(jamFeatures))
                 lineSrc.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
                 // Kalan yol, toplamın oranıyla
                 var left = 0.0
@@ -346,10 +548,18 @@ class DashMap(context: Context) : FrameLayout(context) {
                     if (late >= 1) "  ·  " + com.newrex.auto.t("trafik +{0} dk", late) else ""
             } else {
                 routeSrc?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
-                lineSrc.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(listOf(Point.fromLngLat(fix.longitude, fix.latitude), Point.fromLngLat(lng, lat)))))
+                st.getSourceAs<GeoJsonSource>("routejam")?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
                 val r = FloatArray(1)
                 Location.distanceBetween(fix.latitude, fix.longitude, lat, lng, r)
-                destText.text = "$title  ·  ${fmtDist(r[0])}"
+                if (routeFailedFor == dest) {
+                    // Rota bulunamadı (internet yok vb.): yön fikri versin diye hedefe düz kesikli çizgi
+                    lineSrc.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(listOf(Point.fromLngLat(fix.longitude, fix.latitude), Point.fromLngLat(lng, lat)))))
+                    destText.text = "$title  ·  ${fmtDist(r[0])}"
+                } else {
+                    // Rota hesaplanırken düz çizgi çizme (yanlış yol gibi görünüyordu); sadece bekleme yazısı
+                    lineSrc.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList()))
+                    destText.text = "$title  ·  ${com.newrex.auto.t("Rota hesaplanıyor…")}"
+                }
             }
         } else destText.text = title
         destLabel.visibility = View.VISIBLE
@@ -374,10 +584,32 @@ class DashMap(context: Context) : FrameLayout(context) {
 
     private fun styleJson(): String {
         val acc = hex(gaugeAccent())
+        // Renkler: koyu (gece) ya da açık (gündüz) harita
+        val light = com.newrex.auto.data.Prefs.mapStyle == 1
+        val cBg = if (light) "#E8ECF1" else "#0C0E16"; val aBg = if (light) 0.92 else 0.55
+        val cPark = if (light) "#CFE6C8" else "#111A17"
+        val cWater = if (light) "#A9CFE6" else "#0A0D18"
+        val cBuild = if (light) "#D9DDE4" else "#141726"
+        val cCase = if (light) "#B9C0CC" else "#1E2235"
+        val cRoad = if (light) "#FFFFFF" else "#3A3F58"
+        val cDash = if (light) "#30343C" else "#FFFFFF"
         val tt = com.newrex.auto.data.TomTom
         val trafficSrc = if (tt.has) """,
-           "traffic":{"type":"raster","tiles":["${tt.trafficTiles()}"],"tileSize":256,"minzoom":6,"maxzoom":22}""" else ""
-        val trafficLayer = if (tt.has) """{"id":"traffic","type":"raster","source":"traffic","paint":{"raster-opacity":0.9}},
+           "traffic":{"type":"vector","tiles":["${tt.trafficTiles()}"],"minzoom":8,"maxzoom":22}""" else ""
+        // Google Maps'teki gibi: genel trafik sadece ana yollarda (ara sokaklarda TomTom az araçla tahmin yürütüyor, yanlış
+        // turuncu çıkıyordu). Hız serbest akışın yarısının altındaysa turuncu, dörtte birinin altındaysa kırmızı. Kapalı ana
+        // yollar gri kesikli. Rotanın kendi trafiği (ara sokak dahil) rota çizgisinin üstünde ayrıca boyanır.
+        // Yanlış "trafik var" azalsın diye: ışıklarda/kavşaklarda kısa yavaşlamalar (bağlantı yolları, hız serbest akışın
+        // üçte birinden fazla) gösterilmez; turuncu < %35, kırmızı < %20.
+        val trafficLayer = if (tt.has) """{"id":"traffic","type":"line","source":"traffic","source-layer":"Traffic flow",
+            "filter":["all",["<",["get","traffic_level"],0.35],["!=",["get","road_closure"],true],
+              ["!",["in",["get","road_type"],["literal",["Local road","Minor local road","Connecting road","Non public road","Parking road"]]]]],
+            "layout":{"line-cap":"round","line-join":"round"},
+            "paint":{"line-color":["case",["<",["get","traffic_level"],0.2],"#E5232E","#FF8A1F"],"line-width":["interpolate",["linear"],["zoom"],10,2,14,4,18,10],"line-opacity":0.9}},
+           {"id":"closure","type":"line","source":"traffic","source-layer":"Traffic flow",
+            "filter":["all",["==",["get","road_closure"],true],
+              ["!",["in",["get","road_type"],["literal",["Local road","Minor local road","Non public road","Parking road"]]]]],
+            "paint":{"line-color":"#9AA0AE","line-width":["interpolate",["linear"],["zoom"],10,1.5,14,3,18,6],"line-dasharray":[1.2,1.2],"line-opacity":0.85}},
            """ else ""
         val roads = """["match",["get","class"],["motorway","trunk","primary","secondary","tertiary","minor","service"],true,false]"""
         fun width(extra: Double) = """["interpolate",["exponential",1.6],["zoom"],
@@ -387,32 +619,30 @@ class DashMap(context: Context) : FrameLayout(context) {
         {"version":8,
          "sources":{
            "omt":{"type":"vector","url":"https://tiles.openfreemap.org/planet"},
-           "trail":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}},
            "dest":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}},
            "destline":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}},
            "route":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}},
+           "routejam":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}},
            "me":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}$trafficSrc
          },
          "layers":[
-           {"id":"bg","type":"background","paint":{"background-color":"#0C0E16","background-opacity":0.55}},
-           {"id":"park","type":"fill","source":"omt","source-layer":"park","paint":{"fill-color":"#111A17"}},
-           {"id":"water","type":"fill","source":"omt","source-layer":"water","paint":{"fill-color":"#0A0D18"}},
-           {"id":"building","type":"fill","source":"omt","source-layer":"building","minzoom":14,"paint":{"fill-color":"#141726"}},
+           {"id":"bg","type":"background","paint":{"background-color":"$cBg","background-opacity":$aBg}},
+           {"id":"park","type":"fill","source":"omt","source-layer":"park","paint":{"fill-color":"$cPark"}},
+           {"id":"water","type":"fill","source":"omt","source-layer":"water","paint":{"fill-color":"$cWater"}},
+           {"id":"building","type":"fill","source":"omt","source-layer":"building","minzoom":14,"paint":{"fill-color":"$cBuild"}},
            {"id":"road-case","type":"line","source":"omt","source-layer":"transportation","filter":$roads,
-            "layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#1E2235","line-width":${width(2.0)}}},
+            "layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"$cCase","line-width":${width(2.0)}}},
            {"id":"road","type":"line","source":"omt","source-layer":"transportation","filter":$roads,
-            "layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"#3A3F58","line-width":${width(0.0)}}},
-           $trafficLayer{"id":"trail-glow","type":"line","source":"trail","layout":{"line-cap":"round","line-join":"round"},
-            "paint":{"line-color":"$acc","line-width":16,"line-opacity":0.2,"line-blur":4}},
-           {"id":"trail","type":"line","source":"trail","layout":{"line-cap":"round","line-join":"round"},
-            "paint":{"line-color":"$acc","line-width":6}},
-           {"id":"route-glow","type":"line","source":"route","layout":{"line-cap":"round","line-join":"round"},
+            "layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"$cRoad","line-width":${width(0.0)}}},
+           $trafficLayer{"id":"route-glow","type":"line","source":"route","layout":{"line-cap":"round","line-join":"round"},
             "paint":{"line-color":"$acc","line-width":18,"line-opacity":0.25,"line-blur":5}},
            {"id":"route","type":"line","source":"route","layout":{"line-cap":"round","line-join":"round"},
             "paint":{"line-color":"$acc","line-width":7}},
+           {"id":"routejam","type":"line","source":"routejam","layout":{"line-cap":"round","line-join":"round"},
+            "paint":{"line-color":["match",["get","lvl"],1,"#FFA41C",2,"#FF7A1A",3,"#E5232E","#9B111E"],"line-width":7}},
            {"id":"destline","type":"line","source":"destline","layout":{"line-cap":"round"},
-            "paint":{"line-color":"#FFFFFF","line-width":3,"line-opacity":0.75,"line-dasharray":[1.5,2]}},
-           {"id":"me","type":"circle","source":"me","paint":{"circle-radius":7,"circle-color":"$acc","circle-stroke-width":3,"circle-stroke-color":"#FFFFFF"}},
+            "paint":{"line-color":"$cDash","line-width":3,"line-opacity":0.75,"line-dasharray":[1.5,2]}},
+           {"id":"me","type":"circle","source":"me","layout":{"visibility":"none"},"paint":{"circle-radius":7,"circle-color":"$acc","circle-stroke-width":3,"circle-stroke-color":"#FFFFFF"}},
            {"id":"dest-glow","type":"circle","source":"dest","paint":{"circle-radius":22,"circle-color":"$acc","circle-opacity":0.25,"circle-blur":0.6}},
            {"id":"dest","type":"circle","source":"dest","paint":{"circle-radius":9,"circle-color":"$acc","circle-stroke-width":3,"circle-stroke-color":"#FFFFFF"}}
          ]}
@@ -459,5 +689,8 @@ class DashMap(context: Context) : FrameLayout(context) {
 
 /** Android Auto'dan gelen iki parmakla büyütme, açık olan haritaya iletilir. */
 object MapGestures {
-    @Volatile var onScale: ((Float) -> Unit)? = null
+    /** Çevirme modu açıkken kaydırma (dx, dy) buraya gelir; true dönerse sayfaya iletilmez. */
+    @Volatile var onScroll: ((Float, Float) -> Boolean)? = null
+    /** (odak x, odak y, ölçek) — odak araç ekranının koordinatlarında. */
+    @Volatile var onScale: ((Float, Float, Float) -> Unit)? = null
 }

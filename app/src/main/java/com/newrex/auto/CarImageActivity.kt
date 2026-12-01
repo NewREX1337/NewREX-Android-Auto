@@ -189,7 +189,9 @@ class CarImageActivity : Activity() {
         val bmp = (if (removeBg && cut != null) cut else original) ?: return
         saveBtn.isEnabled = false
         scope.launch {
-            val ok = CarImage.save(applicationContext, bmp)
+            val store = if (intent.getBooleanExtra(EXTRA_HOME, false)) com.newrex.auto.data.HomeCarImage else CarImage
+            val ok = store.save(applicationContext, bmp)
+            if (ok && store === com.newrex.auto.data.HomeCarImage) com.newrex.auto.data.Prefs.homeCarMode = 2
             Toast.makeText(applicationContext, if (ok) t("Araç görseli araç ekranına kondu") else t("Fotoğraf eklenemedi"),
                 Toast.LENGTH_SHORT).show()
             if (ok) finish() else saveBtn.isEnabled = true
@@ -204,6 +206,13 @@ class CarImageActivity : Activity() {
 
     companion object {
         private const val REQUEST = 52
+
+        private const val EXTRA_HOME = "home"
+
+        /** Ana sayfa Araç kartı için görsel seçtirir. */
+        fun startHome(context: Context) {
+            context.startActivity(Intent(context, CarImageActivity::class.java).putExtra(EXTRA_HOME, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
 
         fun start(context: Context) {
             context.startActivity(Intent(context, CarImageActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

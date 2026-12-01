@@ -193,6 +193,17 @@
             android:excludeFromRecents="true"
             android:theme="@style/Theme.NewREX.Translucent" />
 
+        <!-- Google Maps yol tarifi göstergede: sadece Maps'in yol tarifi bildirimi okunur (kullanıcı izin verirse) -->
+        <service
+            android:name=".NavListener"
+            android:exported="true"
+            android:label="NewREX yol tarifi"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".DriveService"
             android:exported="false"

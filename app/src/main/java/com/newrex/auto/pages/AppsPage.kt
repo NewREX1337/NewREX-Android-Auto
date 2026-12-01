@@ -89,11 +89,12 @@ class AppsPage(ui: CarUi) : Page(ui) {
             t("Araç ve yol") to listOf(
                 Item(t("Araç"), t("Hız, yolculuk, bakım"), R.drawable.ic_car, 0xFFC42A35.toInt()) { ui.push(VehiclePage(ui)) },
                 Item(t("Hava durumu"), t("Saatlik ve günlük"), R.drawable.ic_cloud, 0xFF64748B.toInt()) { ui.push(WeatherPage(ui)) },
-                Item(t("Sesli komut"), t("\"TRT 1 aç\", \"hava durumu\", \"ayarlar\""), R.drawable.ic_mic, 0xFF0891B2.toInt()) { startVoice(ui) },
+                Item(t("Sesli komut"), t("Ne istediğini söyle"), R.drawable.ic_mic, 0xFF0891B2.toInt()) { startVoice(ui) },
             ),
             t("İnternet") to web,
             t("Ayarlar") to listOf(
                 Item(t("Ayarlar"), t("Tema, ses, sürüş"), R.drawable.ic_settings, 0xFF374151.toInt()) { ui.push(SettingsPage(ui)) },
+                Item(t("Ana sayfayı düzenle"), t("Kutulara istediğini koy"), R.drawable.ic_edit, 0xFF0D9488.toInt()) { ui.push(HomeSlotsEditPage(ui)) },
                 Item(t("Ekolayzır"), t("Sesi ayarla"), R.drawable.ic_tune, 0xFF7C3AED.toInt()) { ui.push(EqualizerPage(ui)) },
                 Item(t("Hakkında"), t("Sürüm ve lisans"), R.drawable.ic_info, 0xFF334155.toInt()) { ui.push(AboutPage(ui)) },
             ),

@@ -210,7 +210,6 @@
 211|Neue Version: {0}
 212|Neuigkeiten:\n{0}\n\n
 213|Deine Version: {0}
-214|Herunterladen
 215|Parkzeit
 216|Deine Parkzeit läuft in {0} Minuten ab
 217|Deine Parkzeit ist abgelaufen
@@ -304,7 +303,6 @@
 305|Tempo, Fahrt, Wartung
 306|Stündlich und täglich
 307|Sprachbefehl
-308|\"TRT 1 öffnen\", \"Wetter\", \"Einstellungen\"
 309|Internet
 310|Einstellungen
 311|Design, Ton, Fahren
@@ -358,8 +356,6 @@
 360|Mit dem Regenbogen-Knopf kannst du jede Farbe wählen.
 361|Vollbild-Startseite
 362|Auf dem Startbildschirm werden obere Leiste und Mini-Player ausgeblendet, die Karten werden größer. Auf anderen Seiten bleibt die Leiste für die Zurück-Taste.
-363|Kartenreihenfolge
-364|Reihenfolge der vier großen Karten auf dem Startbildschirm.
 365|5-Band-Equalizer. Funktioniert bei Radio, TV und Podcasts.
 366|Einstellen
 367|Sprachbegrüßung
@@ -510,13 +506,11 @@
 529|Du stehst seit: {0}
 530|Beim Ausschalten des Autos wird dein Standort gespeichert; öffne ihn am Handy unter \"Wo ist mein Auto?\" auf der Karte.
 531| — am Handy auf der Karte öffnen und eine Parkzeit-Erinnerung stellen.
-532|Ich höre zu… z. B. \"TRT 1 öffnen\", \"Wetter\", \"suche Tarkan auf YouTube\", \"öffne Spotify\"
 533|Es ist {0}
 534|Lautstärke bitte am Drehknopf des Autos einstellen
 535|Suche: {0}
 536|{0} wird geöffnet
 537|Podcasts suchen: {0}
-538|Nicht verstanden: \"{0}\". Sag \"Hilfe\" für Beispiele.
 540|Wetter wird aktualisiert…
 541|Wetter wird geladen…
 542|Stündlich
@@ -586,7 +580,6 @@
 606|🛢️ Ölwechsel {0} km überfällig!
 607|🛢️ Noch {0} km bis zum Ölwechsel
 608|🌧️ In den nächsten Stunden wird Regen erwartet ({0} %). Fahr vorsichtig!
-609|Während der Fahrt kann nicht geschrieben werden. Bitte im Stand versuchen.
 610|Fahrt
 611|Live-TV • für Bild tippen
 612|Du fährst
@@ -607,8 +600,6 @@
 627|Schließen
 628|📱 Handy
 629|Leerzeichen
-630|Beispiele: \"TRT 1 öffnen\", \"Kral FM\", \"Wetter\", \"Einstellungen\", \"Equalizer\", \"suche Tarkan auf YouTube\", \"öffne Spotify\", \"nächster\", \"Stopp\", \"wie spät ist es\", \"Startseite\".
-631|Die angetippte App öffnet sich direkt auf diesem Bildschirm.
 632|{0} auf dem Autobildschirm geöffnet. ⌂ führt zurück zu NewREX
 633|Auf dem Handy wird die Shizuku-Berechtigung angefragt; wenn du sie erlaubst, öffnen sich Apps ohne Spiegelung.
 636|Die Shizuku-Berechtigung wurde nicht erteilt.
@@ -800,3 +791,70 @@
 836|Um Handy-Apps im Auto zu öffnen, mache einmal die Einrichtung in NewREX auf dem Handy.
 837|Gib hier den 6-stelligen Code vom Bildschirm ein.
 838|Sei im WLAN. Gehe auf der Seite in „Kabelloses Debugging“ und tippe „Gerät mit Kopplungscode koppeln“. Oben erscheint von selbst das Codefeld von NewREX: die 6 Ziffern eingeben und senden. Einmal pro Handy.
+839|OBD-Protokoll zeigen
+840|Noch kein Protokoll. Es füllt sich, sobald der Adapter im Auto bei eingeschalteter Zündung verbunden ist.
+841|OBD-Protokoll
+842|Teilen
+843|Sag, was du möchtest
+844|Ich höre… Was soll ich tun?
+845|Ich habe „{0}“ verstanden, weiß aber nicht, was ich tun soll. Was soll ich tun?
+846|Das habe ich nicht verstanden. Was soll ich tun? Sag es bitte noch einmal.
+847|Kein Schlüssel
+848|Gemini-Schlüssel hier einfügen
+849|KI-Assistent
+850|Optional. Wenn du im Auto aufs Mikrofon tippst, beantwortet Googles KI Gemini jede Frage, die zu keinem NewREX-Befehl passt (Sender öffnen, Wetter usw.); die Antwort erscheint auf dem Bildschirm und wird vorgelesen. Ein kostenloser Gemini-Schlüssel genügt. Der Schlüssel bleibt nur auf diesem Handy; nur deine Frage geht an Google.
+851|So bekommst du einen kostenlosen Schlüssel (2 Minuten, keine Kreditkarte):\n1. Tippe unten auf „Kostenlosen Schlüssel holen“. Melde dich mit deinem Google-Konto an (Gmail genügt).\n2. Tippe auf der Seite auf „Create API key“. Fragt es nach einem Projekt, wähle das vorhandene oder „Create project“.\n3. Tippe auf das Kopiersymbol neben dem langen Text (beginnt mit AIza).\n4. Zurück in NewREX das Feld unten lange drücken, „Einfügen“, dann „Speichern und testen“.\nSteht dort „Funktioniert“, ist alles bereit: im Auto aufs Mikrofon tippen und fragen.
+852|Funktioniert ✓ Tippe im Auto aufs Mikrofon und frag, was du willst.
+853|Schlüssel falsch. Hast du ihn vollständig kopiert?
+854|Googles KI Gemini beantwortet alles, was du im Auto ins Mikrofon fragst. Ein kostenloser Schlüssel ist nötig; wie du ihn bekommst, steht Schritt für Schritt im Bereich „KI-Assistent“ auf NewREX' Startseite.
+855|Kopiere den Schlüssel und füge ihn im Bereich „KI-Assistent“ auf NewREX' Startseite ein.
+856|Ich denke nach…
+857|Der KI-Schlüssel funktioniert nicht. Prüfe ihn in NewREX → KI-Assistent auf dem Handy.
+858|Kostenloses Limit erreicht, versuch es etwas später.
+859|Keine Internetverbindung.
+860|Gerade keine Antwort, versuch es noch einmal.
+861|Startseite bearbeiten
+862|Kacheln frei belegen
+863|Handy-App
+864|{0} wurde auf dem Handy geöffnet; starte die Spiegelung, um es im Auto zu sehen.
+865|Was soll in diese Kachel?
+866|Startseite aktualisiert
+867|Zurück zum Standard
+868|Tippe auf die Kachel, die du ändern willst. Du kannst einen NewREX-Bereich oder eine Handy-App (Spotify, WhatsApp…) einsetzen.
+869|Große Kachel {0}
+870|Untere Kachel {0}
+871|Ändern
+872|Kacheln der Startseite
+873|Belege die Kacheln der Startseite frei: mit einem NewREX-Bereich oder einer Handy-App (Spotify, WhatsApp…).
+874|Google-Maps-Route in der Anzeige
+875|Wenn du in Google Maps eine Route startest, erscheinen nächste Abbiegung, Entfernung und Ankunftszeit auch in der NewREX-Anzeige. Suche NewREX in der Liste und erlaube es. NewREX liest nur die Benachrichtigung von Google Maps, keine anderen, und sendet nichts.
+876|Aktualisieren
+877|Wird geladen… {0} %
+878|Download fehlgeschlagen; Downloadseite wird geöffnet.
+879|NewREX {0} ist da. Öffne NewREX auf dem Handy und tippe auf „Aktualisieren“.
+880|Foto auf der Auto-Kachel
+881|Das Auto aus „Mein Auto“
+882|Standard-C-HR-Foto
+883|Platz der Taste „Alle“
+884|Die Taste „Alle“ bleibt immer in der unteren Reihe; du kannst nur ihren Platz ändern.
+885|Platz {0}
+886|U/min
+887|Gang
+888|Vollbild
+889|Verkleinern
+890|Route wird berechnet…
+891|Kacheln in der unteren Reihe
+892|Erhöhen, um mehr Apps hinzuzufügen; die Kacheln werden kleiner.
+893|Apps suchen
+894|Suche löschen
+895|Zuletzt verwendet
+896|Musik & Audio
+897|Video & TV
+898|Karten & Fahren
+899|Nachrichten & Soziales
+900|News & Lesen
+901|Fotos
+902|Spiele
+903|Werkzeuge
+904|Helle Karte
+905|Dunkle Karte

@@ -1,6 +1,7 @@
 // NewREX Android Auto — Copyright (C) 2026 NewREX — GPL-3.0-or-later (bkz. NOTICE.md)
 package com.newrex.auto.pages
 
+import kotlinx.coroutines.launch
 import com.newrex.auto.t
 import android.view.View
 import com.newrex.auto.R
@@ -47,6 +48,11 @@ class TvHubPage(ui: CarUi) : Page(ui) {
                 val w = r - l; val h = b - t
                 if (w > 0 && h > 0 && (w != lastW || h != lastH)) { lastW = w; lastH = h; v.post { fill() } }
             }
+        }
+        // Gerçek logolar inince kartlar yeniden çizilsin
+        com.newrex.auto.ui.BrandLogos.init(this)
+        scope.launch {
+            com.newrex.auto.ui.BrandLogos.version.collect { if (lastW > 0) root.post { fill() } }
         }
         root
     }

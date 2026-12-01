@@ -24,9 +24,11 @@ private typealias Words = Map<String, List<String>>
 
 /** Mikrofonla komut dinler: uygulamanın her bölümü, kanal/radyo, telefon uygulamaları, arama ve oynatma kontrolü. */
 fun startVoice(ui: CarUi, greeted: Boolean = false) {
-    VoiceCommand.listen(ui.ctx, onError = { ui.toast(it) }) { texts -> VoiceActions.handle(ui, texts) }
-    if (VoiceCommand.listening.value && !greeted)
-        ui.toast(t("Dinliyorum… Ör: \"TRT 1 aç\", \"hava durumu\", \"YouTube'da Tarkan ara\", \"Spotify'ı aç\""), long = true)
+    // Telefon uygulaması araç ekranındayken NewREX'in yazıları görünmez: hata sesli de söylenir
+    VoiceCommand.listen(ui.ctx, onError = {
+        ui.toast(it)
+        if (com.newrex.auto.DirectApps.active.value != null) com.newrex.auto.Speaker.speak(ui.ctx, it)
+    }) { texts -> VoiceActions.handle(ui, texts) }
 }
 
 /**
@@ -178,6 +180,8 @@ object VoiceActions {
             "fr" to listOf("réglages", "paramètres"), "es" to listOf("ajustes", "configuración"), "it" to listOf("impostazioni"),
             "pt" to listOf("configurações", "definições"), "nl" to listOf("instellingen"), "pl" to listOf("ustawienia"),
             "ru" to listOf("настройк"), "uk" to listOf("налаштуван"))),
+        Section("obd", mapOf("*" to listOf("obd", "o b d"), "tr" to listOf("motor paneli", "motor verileri", "arıza kodları", "arıza kodu"),
+            "en" to listOf("engine data", "fault codes"))),
         Section("vehicle", mapOf(
             "tr" to listOf("araç bilgi", "araç", "araba", "yakıt", "bakım", "kilometre", "yolculuk"), "en" to listOf("vehicle", "car info", "my car", "fuel", "trip"),
             "de" to listOf("fahrzeug", "mein auto", "tank", "fahrt"), "fr" to listOf("véhicule", "ma voiture", "voiture", "carburant"),
@@ -294,17 +298,123 @@ object VoiceActions {
     private fun <T> best(query: String, items: List<T>, name: (T) -> String, min: Double = 0.72): T? {
         val q = compact(query)
         if (q.length < 2) return null
-        return items.map { it to similarity(q, compact(name(it))) }.filter { it.second >= min }.maxByOrNull { it.second }?.first
+        // Kanal adlarındaki kalite/ülke ekleri ("ATV HD", "Show TV FHD", "[TR] Kanal D") karşılaştırmayı bozmasın
+        fun plain(n: String) = compact(n.replace(Regex("""(?i)\[[^\]]*\]|\([^)]*\)|\b(fhd|uhd|hd|sd|4k|hevc|tr|türkiye|turkey|canlı|live|yedek|backup)\b"""), " "))
+        val scored = items.map { val n = plain(name(it)); it to maxOf(similarity(q, n), similarity(q, compact(name(it)))) }
+        scored.filter { it.second >= min }.maxByOrNull { it.second }?.first?.let { return it }
+        // Tam eşleşme yoksa: adı söylenenle başlayan en kısa ad ("atv" → "atv avrupa")
+        if (q.length >= 3) items.filter { plain(name(it)).startsWith(q) }.minByOrNull { plain(name(it)).length }?.let { return it }
+        return null
+    }
+
+    /** Söylenene benzeyen birden çok ad (en iyiden kötüye, en fazla [max]); her ad bir kez. */
+    private fun <T> candidates(query: String, items: List<T>, name: (T) -> String, min: Double = 0.72, max: Int = 4): List<T> {
+        val q = compact(query)
+        if (q.length < 2) return emptyList()
+        fun plain(n: String) = compact(n.replace(Regex("""(?i)\[[^\]]*\]|\([^)]*\)|\b(fhd|uhd|hd|sd|4k|hevc|tr|türkiye|turkey|canlı|live|yedek|backup)\b"""), " "))
+        return items.map { val n = plain(name(it)); it to (if (q.length >= 3 && n.startsWith(q)) maxOf(0.8, similarity(q, n)) else maxOf(similarity(q, n), similarity(q, compact(name(it))))) }
+            .filter { it.second >= min }.sortedByDescending { it.second }
+            .distinctBy { compact(name(it.first)) }.take(max).map { it.first }
+    }
+
+    /** Benzer kanallar sorulduysa bekleyen seçenekler (sesle "birinci", "ATV Avrupa" denerek seçilir). */
+    private var pick: Pair<List<MediaEntry>, List<MediaEntry>>? = null
+    private var pickUntil = 0L
+    private val ORDINALS = listOf(listOf("bir", "birinci", "ilk", "1"), listOf("iki", "ikinci", "2"), listOf("üç", "üçüncü", "3"), listOf("dört", "dördüncü", "son", "4"))
+
+    private fun offer(ui: CarUi, found: List<MediaEntry>, all: List<MediaEntry>) {
+        pick = found to all
+        val list = found.mapIndexed { i, e -> "${i + 1}. ${shortName(e.title)}" }.joinToString("\n")
+        ui.showAssistant(t("Benzer kanallar var, hangisi?") + "\n\n" + list, seconds = 25)
+        // Liste ekranda; sesli olarak sadece kısa soru (uzun okuma beklenmeden hemen seçilebilsin)
+        val spoken = t("{0} kanal var, hangisi?", found.size)
+        pickUntil = android.os.SystemClock.uptimeMillis() + 40_000
+        com.newrex.auto.Speaker.speak(ui.ctx, spoken) { listenPick(ui, retry = true) }
+    }
+
+    /** Seçim için dinler; duyamazsa bir kez daha sorar. Seçim 40 sn bekler: mikrofona basıp da söylenebilir. */
+    private fun listenPick(ui: CarUi, retry: Boolean) {
+        if (pick == null) return
+        VoiceCommand.listen(ui.ctx, onError = {
+            if (retry && pick != null) com.newrex.auto.Speaker.speak(ui.ctx, t("Duyamadım. Birinci, ikinci ya da kanalın adını söyle.")) { listenPick(ui, retry = false) }
+            else ui.toast(t("Seçmek için mikrofona basıp birinci, ikinci de"), long = true)
+        }) { texts -> handle(ui, texts) }
+    }
+
+    /** Ekranda gösterilecek kısa ad: "[TR] ATV HD 1080p (yedek)" → "ATV". */
+    private fun shortName(n: String): String = n
+        .replace(Regex("""\[[^\]]*\]|\([^)]*\)|\{[^}]*\}"""), " ")
+        .replace(Regex("""(?i)\b(\d{3,4}p|fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|\d*fps|tr|türkiye|turkey|canlı|live|yedek|backup|vip|raw)\b"""), " ")
+        .replace(Regex("""[|:_]+"""), " ").replace(Regex("""\s+"""), " ").trim().ifBlank { n }
+
+    /** Bekleyen seçimi çözer; çözüldüyse true. */
+    private fun resolvePick(ui: CarUi, all: List<String>): Boolean {
+        val (found, list) = pick ?: return false
+        if (android.os.SystemClock.uptimeMillis() > pickUntil) { pick = null; return false }
+        android.util.Log.i("NewREX-Ses", "seçim: " + all.joinToString(" | "))
+        for (text in all) {
+            val words = text.split(' ')
+            ORDINALS.forEachIndexed { i, o -> if (i < found.size && words.any { w -> o.any { w.startsWith(it) } }) { pick = null; ui.hideAssistant(); play(ui, found[i], list); return true } }
+            best(text, found, { it.title }, 0.5)?.let { pick = null; ui.hideAssistant(); play(ui, it, list); return true }
+        }
+        pick = null
+        if (all.any { w -> CHAT_END.any { w.startsWith(it) } || w.startsWith("hiçbir") || w.startsWith("vazgeç") || w.startsWith("iptal") }) { ui.hideAssistant(); return true }
+        return false
     }
 
     // ---- İşleme ----
 
+    /** Asistanla sohbet sürüyor mu (cevaptan sonra mikrofon kendiliğinden açılır, söylenen asistana gider). */
+    @Volatile private var chatting = false
+
+    private val CHAT_END = listOf("tamam", "teşekkür", "sağ ol", "sağol", "eyvallah", "yeter", "bitti",
+        "kapat", "görüşürüz", "thanks", "thank you", "stop", "bye")
+    private val ACTION_STEMS = listOf("aç", "çal", "oynat", "kapat", "ara", "durdur", "duraklat", "geç", "göster", "başlat",
+        "dinlet", "koy", "sonraki", "önceki", "işaret", "harita", "götür", "open", "play", "call", "pause", "next")
+
     fun handle(ui: CarUi, texts: List<String>) {
         val all = texts.map { normalize(it) }.filter { it.isNotBlank() }
+        android.util.Log.i("NewREX-Ses", "duyulan: " + texts.joinToString(" | "))
+        if (pick != null && resolvePick(ui, all)) return
+        if (all.isEmpty()) { chatting = false; return }
+        if (chatting) {
+            val first = all.first()
+            val words = first.split(' ')
+            // "Tamam, teşekkürler" sohbeti bitirir
+            if (words.size <= 3 && CHAT_END.any { first.startsWith(it) }) {
+                chatting = false; com.newrex.auto.Speaker.stop(); ui.hideAssistant(); return
+            }
+            // Sohbette açık bir komut fiili yoksa ("aç", "ara", "çal"…) cümle asistana sorulur; sayfa açılmaz
+            val action = words.any { w -> ACTION_STEMS.any { w.startsWith(it) } }
+            if (!action) { unknown(ui, texts.first(), texts); return }
+            chatting = false
+        }
         // Önce tanıyıcının tahminlerinden biri doğrudan bir komutsa onu yap
         for (text in all) if (quick(ui, text)) return
         // Değilse en olası tahminden ad araması
-        scope.launch { if (!byName(ui, all.first(), null)) unknown(ui, texts.first()) }
+        // Uzun cümle ya da soru bir kanal/radyo adı değildir: kanal listesi ve internetten radyo araması
+        // (birkaç saniye sürüyordu) atlanıp doğrudan yapay zekâya sorulur
+        val first = all.first()
+        val words = first.split(' ').count { it.isNotBlank() }
+        val question = Regex("""\b(ne|neden|nasıl|kaç|kim|nerede|nereye|hangi|mı|mi|mu|mü|mısın|misin|musun|müsün|nedir|neler)\b""").containsMatchIn(first)
+        // Doğrudan anlaşılmadı: yapay zekâ cümleyi uygulamanın komutuna çevirir (yanlış duyulan kelimeler düzelir)
+        if (com.newrex.auto.data.Gemini.configured) {
+            scope.launch {
+                val cmd = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.newrex.auto.data.Gemini.intent(texts.take(3), lastPlace)
+                }
+                val n = cmd?.let { normalize(it) }.orEmpty()
+                when {
+                    n.isBlank() -> if (words > 4 || (question && words > 1) || !byName(ui, first, null)) unknown(ui, texts.first(), texts)
+                    n.startsWith("sohbet") || n.contains("?") -> unknown(ui, texts.first(), texts)
+                    quick(ui, n) -> {}
+                    !byName(ui, n, null) -> unknown(ui, texts.first(), texts)
+                }
+            }
+            return
+        }
+        if (words > 4 || (question && words > 1)) { unknown(ui, texts.first(), texts); return }
+        scope.launch { if (!byName(ui, first, null)) unknown(ui, texts.first(), texts) }
     }
 
     /** Kontrol, arama ve bölüm komutları (internet gerekmeden hemen karar verilir). */
@@ -315,6 +425,23 @@ object VoiceActions {
             ui.toast(t("Saat {0}", java.text.SimpleDateFormat("HH:mm", I18n.locale()).format(java.util.Date())), long = true); return true
         }
         if (has(text, VOLUME)) { ui.toast(t("Sesi aracın düğmesinden ayarla")); return true }
+
+        // Telefonla arama: "babamı ara", "Ahmet'i arar mısın"
+        callTarget(text)?.let { who -> scope.launch { call(ui, who, text) }; return true }
+
+        // Spotify: "Spotify'da Sagopa aç", "Sagopa'nın bir şarkısını çal"
+        spotifyQuery(text, ctx)?.let { q -> scope.launch { spotify(ui, q) }; return true }
+
+        // Sahibinden: "sahibinden'de toyota ara", "sahibinden araba ilanları"
+        if (text.contains("sahibinden") || text.contains("sahıbinden")) {
+            var q = text.replace(Regex("sah[ıi]binden['’]?\\p{L}{0,4}"), " ")
+            q = clean(remove(q, SEARCH))
+            scope.launch { openSahibinden(ui, q) }
+            return true
+        }
+
+        // Harita: "Anıttepe'yi işaretle", "Kızılay'a yol tarifi", "haritada Ankara Kalesi'ni göster"
+        mapsQuery(text)?.let { (q, nav) -> scope.launch { openMaps(ui, q, nav) }; return true }
 
         // Yansıtmayı durdur ("yansıtmayı kapat") oynatmayı durdurmadan önce
         val mirror = SECTIONS.first { it.id == "mirror" }
@@ -343,6 +470,10 @@ object VoiceActions {
         if (has(text, NEXT) && bare.length <= 3) { PlayerHub.next(); return true }
         if (has(text, PREV) && bare.length <= 3) { PlayerHub.prev(); return true }
         if (has(text, PAUSE) && clean(remove(text, PAUSE)).isBlank()) { if (PlayerHub.playing.value) PlayerHub.toggle(); return true }
+        // "Televizyonu kapat", "şu an çalanı durdur", "müziği kapat": çalan durur (kanal aranmaz)
+        if (has(text, PAUSE) && Regex("""\b(televizyon\p{L}*|tv\p{L}*|kanal\p{L}*|yayın\p{L}*|radyo\p{L}*|müzi\p{L}*|şarkı\p{L}*|çalan\p{L}*|ses\p{L}*|video\p{L}*)""").containsMatchIn(text)) {
+            if (PlayerHub.playing.value) PlayerHub.toggle(); ui.toast(t("Durduruldu")); return true
+        }
         if (has(text, RESUME) && clean(remove(text, RESUME)).isBlank()) { if (!PlayerHub.playing.value) resumeLast(ui); return true }
         if (has(text, BACK) && clean(remove(text, BACK)).isBlank()) { ui.back(); return true }
 
@@ -355,9 +486,17 @@ object VoiceActions {
         for (sec in SECTIONS) {
             if (!has(text, sec.words)) continue
             val rest = clean(remove(text, sec.words))
-            if (sec.takesName && rest.length >= 2) {
+            // "a tv'yi aç" gibi: tanıyıcı kanal adını bölüm adıyla karıştırıyor ("ATV" → "a tv").
+            // Önce bütün cümle birleştirilip kanal adı olarak denenir; bulunamazsa bölüm açılır
+            val joined = clean(text).split(' ').filter { it.isNotBlank() && it !in SUFFIX_TOKENS }.joinToString("")
+                .replace(Regex("""['’].*$"""), "")
+            if (sec.takesName && (rest.length >= 2 || joined.length >= 2)) {
                 val kind = sec.id
-                scope.launch { if (!byName(ui, rest, kind)) openSection(ui, kind) }
+                ui.toast(t("Aranıyor: {0}", rest.ifBlank { joined }))
+                scope.launch {
+                    val ok = (rest.length >= 2 && byName(ui, rest, kind)) || (joined.length >= 2 && joined != rest && byName(ui, joined, kind))
+                    if (!ok) openSection(ui, kind)
+                }
                 return true
             }
             if (sec.id == "youtube" && rest.length >= 2) {
@@ -368,6 +507,9 @@ object VoiceActions {
         }
         return false
     }
+
+    /** Ayrı yazılmış ek parçaları ("tv yi", "show u"): kanal adı birleştirilirken atılır. */
+    private val SUFFIX_TOKENS = setOf("yi", "yı", "yu", "yü", "i", "ı", "u", "ü", "nı", "ni", "nu", "nü", "aç", "açar", "açsana", "izle", "izlet", "koy", "kanal", "kanalı", "kanalını")
 
     private fun openSection(ui: CarUi, id: String) {
         when (id) {
@@ -390,6 +532,7 @@ object VoiceActions {
             "equalizer" -> ui.push(EqualizerPage(ui))
             "settings" -> ui.push(SettingsPage(ui))
             "vehicle" -> ui.push(VehiclePage(ui))
+            "obd" -> ui.push(ObdPage(ui))
             "favorites" -> ui.push(FavoritesPage(ui))
             "media" -> ui.push(LocalMediaPage(ui))
             "web" -> ui.push(WebPage(ui, WebPage.Mode.WEB))
@@ -425,8 +568,17 @@ object VoiceActions {
         }
 
         if (wantTv) {
-            val channels = runCatching { Playlists.loadAll(ui.ctx).channels }.getOrDefault(emptyList())
-            best(name, channels, { it.title }, 0.78)?.let { play(ui, it, channels); return true }
+            // Liste internetten yenileniyorsa uzun sürebilir: 6 sn'de gelmezse beklenmez
+            val channels = kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { Playlists.loadAll(ui.ctx).channels }.getOrNull() }.orEmpty()
+            android.util.Log.i("NewREX-Ses", "kanal ara '$name': ${channels.size} kanal")
+            val found = candidates(name, channels, { it.title }, 0.7)
+            // Biri açıkça en iyiyse (tam aynı ad) doğrudan açılır; birden çok benzer varsa seçenek sunulur
+            val exact = found.firstOrNull { compact(it.title) == compact(name) }
+            when {
+                exact != null -> { play(ui, exact, channels); return true }
+                found.size > 1 -> { offer(ui, found, channels); return true }
+                found.size == 1 -> { play(ui, found[0], channels); return true }
+            }
         }
 
         if (kind == null) {
@@ -441,15 +593,205 @@ object VoiceActions {
         return false
     }
 
+    private val CALL_VERBS = setOf("ara", "arar", "arasana", "arayın", "arayin", "arayabilir", "arayabilir misin", "aramak", "ararmısın", "çağır")
+    private val CALL_FILLER = setOf("telefonla", "telefondan", "telefon", "bir", "şimdi", "hemen", "bana", "lütfen", "mısın", "misin", "musun",
+        "müsün", "benim", "için", "istiyorum", "acil")
+    private val NOT_CALL = listOf("youtube", "google", "internet", "radyo", "podcast", "kanal", "spotify", "şarkı", "müzik", "haber", "web",
+        "yol", "rota", "benzin", "adres", "yakın", "harita")
+
+    /** "X'i ara" bir telefon araması mı; öyleyse aranacak kişi. */
+    private fun callTarget(text: String): String? {
+        if (I18n.code != "tr") return null
+        val tokens = text.split(' ').filter { it.isNotBlank() }
+        val vi = tokens.indexOfLast { it in CALL_VERBS || it.startsWith("arar") || it.startsWith("arayı") }
+        if (vi < 1) return null
+        // Fiilden sonra sadece "mısın/lütfen" gibi dolgu olabilir
+        if (tokens.drop(vi + 1).any { it !in CALL_FILLER }) return null
+        if (NOT_CALL.any { k -> tokens.any { it.startsWith(k) } }) return null
+        val who = tokens.take(vi).filterNot { it in CALL_FILLER }
+        if (who.isEmpty() || who.size > 3) return null
+        return who.joinToString(" ")
+    }
+
+    private suspend fun call(ui: CarUi, who: String, text: String) {
+        when (val r = withContext(Dispatchers.IO) { com.newrex.auto.data.Caller.call(who) }) {
+            is com.newrex.auto.data.Caller.Result.Called -> ui.toast(t("{0} aranıyor", r.name))
+            com.newrex.auto.data.Caller.Result.NoHelper ->
+                ui.toast(t("Arama için telefon uygulamaları bağlantısı gerekli (telefonda NewREX → Telefon uygulamaları)."), long = true)
+            com.newrex.auto.data.Caller.Result.NoMatch -> {
+                // Rehberde yoksa eskisi gibi internette aranır ("pizza ara")
+                if (who.split(' ').size == 1 && who.length < 12) ui.toast(t("Rehberde “{0}” bulunamadı", who), long = true)
+                else { openWeb(ui, WebPage.Mode.WEB, "https://www.google.com/search?q=" + enc(who)); ui.toast(t("Aranıyor: {0}", who)) }
+            }
+        }
+    }
+
+    private val MUSIC_STEMS = listOf("şarkı", "müzi", "parça", "albüm", "playlist")
+    private val PLAY_STEMS = listOf("aç", "çal", "oynat", "dinlet", "koy")
+    private val SPOTIFY_FILLER = setOf("herhangi", "bir", "bana", "biraz", "tane", "istiyorum", "lütfen", "rastgele",
+        "karışık", "en", "sevilen", "popüler", "güzel", "mısın", "misin", "musun", "müsün", "bakalım", "dinlemek", "dinle",
+        "çalma", "listesi", "listesini", "ile", "ve")
+    private fun stem(w: String, stems: List<String>) = stems.any { w.startsWith(it) }
+
+    /** Komut Spotify'da çalma isteği mi; öyleyse aranacak şey (sanatçı/şarkı). */
+    private fun spotifyQuery(text: String, ctx: android.content.Context): String? {
+        val spotify = text.contains("spotify")
+        if (I18n.code != "tr" && !spotify) return null
+        val tokens = text.split(' ').filter { it.isNotBlank() }
+        if (!spotify) {
+            // Spotify adı geçmiyorsa: "… şarkısını çal" gibi müzik + çal sözcüğü birlikte olmalı
+            if (tokens.none { stem(it, MUSIC_STEMS) } || tokens.none { stem(it, PLAY_STEMS) }) return null
+            if (!com.newrex.auto.data.SpotifyVoice.installed(ctx)) return null
+        }
+        val q = tokens.filterNot { w ->
+            w.startsWith("spotify") || stem(w, MUSIC_STEMS) || stem(w, PLAY_STEMS) || w in SPOTIFY_FILLER
+        }.map { w ->
+            // Türkçe iyelik ve hal ekleri: "sagopanın" → "sagopa", "tarkandan" → "tarkan"
+            Regex("^(.{3,}?)(nın|nin|nun|nün|ın|in|un|ün|dan|den|tan|ten)$").find(w)?.groupValues?.get(1) ?: w
+        }.joinToString(" ").trim()
+        return if (q.isBlank()) (if (spotify) "" else null) else q
+    }
+
+    private suspend fun spotify(ui: CarUi, q: String) {
+        val ctx = ui.ctx
+        if (q.isBlank()) { openPhoneApp(ui, "Spotify", com.newrex.auto.data.SpotifyVoice.PKG); return }
+        ui.toast(t("Spotify'da çalınıyor: {0}", q))
+        when (com.newrex.auto.data.SpotifyVoice.play(ctx, q)) {
+            "ok" -> {}
+            "nospotify" -> ui.toast(t("Telefonda Spotify yüklü değil."))
+            "noaccess" -> ui.toast(t("Spotify'ı sesle çalmak için telefonda NewREX'e bildirim erişimi ver."), long = true)
+            else -> ui.toast(t("Spotify çalmaya başlamadı. Telefonda Spotify'ı bir kez açıp hesabına girdiğinden emin ol."), long = true)
+        }
+    }
+
+    private suspend fun openSahibinden(ui: CarUi, query: String) {
+        val pkg = "com.sahibinden"
+        val ctx = ui.ctx
+        if (!runCatching { ctx.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)) {
+            ui.toast(t("Telefonda Sahibinden uygulaması yüklü değil."))
+            return
+        }
+        val direct = com.newrex.auto.DirectApps
+        if (!direct.ownRunning()) {
+            ui.toast(t("Telefon uygulamaları bağlantısı gerekli."), long = true)
+            return
+        }
+        if (direct.displayId < 0) { ui.toast(t("Sahibinden açılamadı.")); return }
+        if (!direct.open(ctx, pkg)) {
+            ui.toast(t("Sahibinden araç ekranında açılamadı."), long = true)
+            return
+        }
+        if (query.isBlank()) {
+            ui.toast(t("Sahibinden araç ekranında açıldı."))
+        } else {
+            kotlinx.coroutines.delay(500)
+            val url = "https://www.sahibinden.com/arama?query_text=" + enc(query)
+            withContext(Dispatchers.IO) {
+                direct.execOwn("am start -a android.intent.action.VIEW -d '$url' -p $pkg -f 0x10000000")
+            }
+            ui.toast(t("Sahibinden'de aranıyor: {0}", query))
+        }
+    }
+
+    /** "X'i işaretle / haritada göster" → (X, false); "X'e yol tarifi / götür / git" → (X, true). */
+    private fun mapsQuery(text: String): Pair<String, Boolean>? {
+        // Ses tanıma "işaretle"yi bazen "inşaat", "işaret et" diye duyuyor; "haritada/haritalarda" geçiyorsa
+        // cümle her durumda harita komutu sayılır
+        val map = Regex("""\b(harita\p{L}*|google\s*maps?\p{L}*|maps\p{L}*|navigasyon\p{L}*)""")
+        // Sonda "inşaat", "inşaatta" = yanlış duyulmuş "işaretle"
+        val mark = Regex("""\b(işaretle\p{L}*|işaret\s+et\p{L}*|işaret\p{L}*|konumunu\s+göster\p{L}*|inşaat\p{L}*\s*$)""")
+        val verbs = Regex("""\b(göster\p{L}*|bul\p{L}*|aç\p{L}*|inşaat\p{L}*|ara\b|arat\p{L}*|nerede\p{L}*)""")
+        val nav = Regex("""\b(yol\s+tarif\p{L}*|götür\p{L}*|rota\p{L}*(\s+(oluştur|çiz|aç|başlat|ver)\p{L}*)?|navigasyon\s+başlat\p{L}*|git\b|gidelim\b|nasıl\s+gid\p{L}*)""")
+        val hasMap = map.containsMatchIn(text)
+        val isNav = nav.containsMatchIn(text) && (hasMap || Regex("""\b(yol\s+tarif|götür|rota|nasıl\s+gid)""").containsMatchIn(text))
+        if (!isNav && !mark.containsMatchIn(text) && !hasMap) return null
+        var q = text.replace(nav, " ").replace(mark, " ").replace(map, " ")
+        if (hasMap) q = q.replace(verbs, " ")
+        q = q.replace(Regex("""\b(bana|lütfen|beni|bir|tane|da|de|ta|te|için|yeri|yerini|konumu|konumunu|şimdi|hemen)\b"""), " ")
+        // Ek kaldırılır: "Anıttepe'yi" → "Anıttepe", "Kızılay'a" → "Kızılay"
+        q = q.replace(Regex("""['’]\p{L}{1,4}\b"""), "")
+        q = clean(q)
+        // "Oraya", "işaretli yere" gibi sözler son işaretlenen yeri anlatır
+        val here = Regex("""\b(ora\p{L}*|işaretli\p{L}*|seçili\p{L}*|bulduğun\p{L}*|gösterdiğin\p{L}*|son|yer\p{L}*|başlat\p{L}*|aç|ver|şimdi)\b""")
+        if (isNav && clean(q.replace(here, " ")).isBlank()) q = ""
+        android.util.Log.i("NewREX-Ses", "harita: '$q' yol=$isNav son=$lastPlace")
+        if (q.isBlank()) {
+            // "Yol tarifini başlat": en son işaretlenen yere
+            if (isNav && lastPlace.isNotBlank()) return lastPlace to true
+            return null
+        }
+        return q to isNav
+    }
+
+    /** En son haritada işaretlenen / yol tarifi istenen yer ("yol tarifini başlat" buna gider). */
+    private var lastPlace = ""
+
+    /** Google Maps'i araç ekranında açar ve yeri işaretler (ya da yol tarifini açar). */
+    private suspend fun openMaps(ui: CarUi, query: String, nav: Boolean) {
+        val pkg = "com.google.android.apps.maps"
+        val ctx = ui.ctx
+        if (!runCatching { ctx.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)) {
+            ui.toast(t("Telefonda Google Haritalar yüklü değil.")); return
+        }
+        val direct = com.newrex.auto.DirectApps
+        if (!direct.ownRunning() || direct.displayId < 0) {
+            ui.toast(t("Telefon uygulamaları bağlantısı gerekli."), long = true); return
+        }
+        if (!direct.open(ctx, pkg)) { ui.toast(t("Google Haritalar araç ekranında açılamadı."), long = true); return }
+        kotlinx.coroutines.delay(500)
+        // Maps açıkken "geo:" bağlantısını yok sayıyor; web biçimindeki bağlantı açık haritada da işaretler
+        val uri = if (nav) "https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination=" + enc(query).replace("+", "%20")
+            else "https://www.google.com/maps/search/?api=1&query=" + enc(query).replace("+", "%20")
+        withContext(Dispatchers.IO) {
+            direct.execOwn("am start --display ${direct.displayId} -a android.intent.action.VIEW -d '$uri' -p $pkg -f 0x10000000")
+        }
+        lastPlace = query
+        val msg = if (nav) t("{0} için yol tarifi başlıyor", query) else t("{0} haritada işaretlendi. Yol tarifi için 'yol tarifini başlat' de.", query)
+        ui.toast(msg); com.newrex.auto.Speaker.speak(ctx, msg)
+    }
+
     private fun play(ui: CarUi, e: MediaEntry, list: List<MediaEntry>) {
         val l = if (e in list) list.filter { it.kind == e.kind } else listOf(e)
-        PlayerHub.play(l, l.indexOf(e).coerceAtLeast(0))
+        // TV: aynı adlı diğer yayınlar ("ATV HD", "ATV 1080p") yedek olur; açılmazsa 10 sn'de onlara geçilir
+        fun base(n: String) = n.lowercase().replace(Regex("""\[[^\]]*\]|\([^)]*\)|\b(fhd|uhd|hd|sd|4k|hevc|tr|türkiye|turkey|canlı|live|yedek|backup|\d{3,4}p)\b|[^\p{L}\d]"""), "")
+        val key = base(e.title)
+        val alts = if (e.kind == Kind.TV && key.isNotBlank()) list.filter { it !== e && it.kind == Kind.TV && base(it.title) == key } else emptyList()
+        PlayerHub.playWithBackups(l, l.indexOf(e).coerceAtLeast(0), alts)
         if (e.kind == Kind.TV) ui.push(PlayerPage(ui))
         ui.toast(t("{0} açılıyor", e.title))
     }
 
-    private fun unknown(ui: CarUi, heard: String) =
-        ui.toast(t("Anlaşılamadı: \"{0}\". \"Yardım\" de, örnekleri göstereyim.", heard), long = true)
+    private fun unknown(ui: CarUi, heard: String, alts: List<String> = emptyList()) {
+        if (!com.newrex.auto.data.Assistant.configured) {
+            ui.toast(t("“{0}” dediğini anladım ama ne yapacağımı bilemedim. Ne yapmamı istersin?", heard), long = true)
+            return
+        }
+        // Hazır komut değil: yapay zekâ asistanına sorulur, cevap ekranda büyük yazılır ve sesli okunur
+        ui.showAssistant("“$heard”\n" + t("Düşünüyorum…"), seconds = 40)
+        scope.launch {
+            // Ses tanımanın diğer tahminleri de verilir: yanlış duyulan kelimeyi yapay zekâ bağlamdan düzeltir
+            val others = alts.drop(1).map { it.trim() }.filter { it.isNotBlank() && !it.equals(heard, true) }.distinct().take(3)
+            val q = if (others.isEmpty()) heard else "$heard (" + t("başka olası duyuşlar") + ": " + others.joinToString(" | ") + ")"
+            val a = withContext(Dispatchers.IO) { com.newrex.auto.data.Assistant.ask(q) }
+            val text = a.text ?: when (a.error) {
+                "key" -> t("Yapay zekâ anahtarı çalışmıyor. Telefonda NewREX → Yapay zekâ asistanı bölümünden kontrol et.")
+                "limit" -> t("Kullanım sınırı doldu, biraz sonra tekrar dene.")
+                "refusal" -> t("Bu soruya cevap veremiyorum.")
+                "net" -> t("İnternete bağlanılamadı.")
+                else -> t("Şu an cevap alınamadı, tekrar dene.")
+            }
+            ui.showAssistant(if (a.text != null) "“$heard”\n\n$text" else text, seconds = if (a.text != null) 60 else 0)
+            if (a.text == null) { chatting = false; com.newrex.auto.Speaker.speak(ui.ctx, text); return@launch }
+            chatting = true
+            // Cevap okununca mikrofon kendiliğinden açılır: devam sorusu sorulabilir (sessiz kalınırsa sohbet biter)
+            com.newrex.auto.Speaker.speak(ui.ctx, text) {
+                if (chatting) VoiceCommand.listen(ui.ctx, onError = { chatting = false }) { texts -> handle(ui, texts) }
+            }
+        }
+    }
 
-    private fun help(ui: CarUi) = ui.toast(t("Örnekler: \"Show TV aç\", \"Kral FM\", \"hava durumu\", \"ayarlar\", \"ekolayzır\", \"YouTube'da Tarkan ara\", \"Spotify'ı aç\", \"sonraki\", \"durdur\", \"saat kaç\", \"ana sayfa\"."), long = true)
+    private fun help(ui: CarUi) {
+        val s = t("Anlayamadım. Ne yapmamı istersin? Tekrar söyler misin?")
+        ui.toast(s); com.newrex.auto.Speaker.speak(ui.ctx, s)
+    }
 }

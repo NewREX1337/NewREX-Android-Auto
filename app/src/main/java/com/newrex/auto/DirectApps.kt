@@ -56,6 +56,8 @@ object DirectApps {
 
     @Volatile private var own: IShellService? = null
     private val ownFlow = MutableStateFlow<IShellService?>(null)
+    /** Yardımcı bağlanınca/kopunca değişir (ekranlar kendini yenilesin). */
+    val ownState: kotlinx.coroutines.flow.StateFlow<IShellService?> get() = ownFlow
 
     /** [ShellProvider] çağırır: yardımcı süreç kendini teslim etti. */
     fun attachOwn(b: IBinder, version: Int) {
@@ -198,7 +200,11 @@ object DirectApps {
     }
 
     fun resizeDisplay(w: Int, h: Int, dpi: Int) { runCatching { service?.resizeDisplay(w, h, dpi) } }
-    fun setDisplaySurface(surface: android.view.Surface?) { runCatching { service?.setDisplaySurface(surface) } }
+    /** false: yardımcı (kabuk) süreci ölmüş ya da cevap vermiyor; ekran ona bağlı olduğundan yeniden kurulmalı. */
+    fun setDisplaySurface(surface: android.view.Surface?): Boolean {
+        val s = service ?: return false
+        return runCatching { s.setDisplaySurface(surface) }.isSuccess
+    }
     fun releaseDisplay() {
         if (!shellDisplay) return
         shellDisplay = false

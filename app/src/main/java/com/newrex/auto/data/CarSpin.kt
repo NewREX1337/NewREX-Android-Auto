@@ -99,7 +99,7 @@ object CarFrames {
 
     private fun key(g: CarGrade, p: CarPaint) = "${g.vehicle}_${p.code}_s1"
 
-    fun load(context: Context, startFrame: Int = 20) {
+    fun load(context: Context, startFrame: Int = CarCatalog.PHOTO_FRAME) {
         val g = CarCatalog.selectedGrade
         val p = CarCatalog.selectedPaint
         val k = key(g, p)

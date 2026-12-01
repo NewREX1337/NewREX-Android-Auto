@@ -63,6 +63,8 @@ class HomePage(ui: CarUi) : Page(ui) {
     override val title = ""
 
     override fun actions(): List<View> = listOf(
+        // Ana sayfayı düzenle: kutulara uygulama koy, kutu sayısını artır
+        ctx.circleButton(R.drawable.ic_edit) { ui.push(HomeSlotsEditPage(ui)) },
         ctx.circleButton(R.drawable.ic_settings) { ui.push(SettingsPage(ui)) },
     )
 
@@ -125,6 +127,17 @@ class HomePage(ui: CarUi) : Page(ui) {
         CarPhoto.load(this)
         com.newrex.auto.data.CarFrames.load(applicationContext)
         scope.launch { CarPhoto.image.collect { carImage?.setImageBitmap(it) } }
+        // Aracım'dan kendi araç görseli yüklenince/kaldırılınca ana sayfadaki fotoğraf da değişir
+        scope.launch { com.newrex.auto.data.CarImage.version.collect { fillCar() } }
+        scope.launch { com.newrex.auto.data.HomeCarImage.version.collect { fillCar() } }
+        // Aracım'da paket/renk değişince (seçilen aracın önden görünümü inince) ana sayfa da değişir
+        scope.launch {
+            var shown: Any? = null
+            com.newrex.auto.data.CarFrames.version.collect {
+                val f = selectedCarFrame()
+                if (f !== shown) { shown = f; fillCar() }
+            }
+        }
         scope.launch { DriveState.speedKmh.collect { showSpeed() } }
         scope.launch { DriveState.tripMeters.collect { showTrip() } }
         scope.launch {
@@ -141,7 +154,7 @@ class HomePage(ui: CarUi) : Page(ui) {
 
     /** Panonun yeniden kurulmasını gerektiren ayarlar: kart sırası, (dar ekranda) son çalınan ve bakım uyarısı. */
     private fun boardSignature(): String =
-        Prefs.cardOrder.joinToString(",") + "|" + Prefs.recents().firstOrNull()?.key + "|" + Prefs.maintenanceDue().firstOrNull()
+        HomeSlots.signature() + "|" + Prefs.recents().firstOrNull()?.key + "|" + Prefs.maintenanceDue().firstOrNull()
 
     private fun populate(compact: Boolean) {
         if (lastWidth == 0) return
@@ -169,8 +182,18 @@ class HomePage(ui: CarUi) : Page(ui) {
         return sorted + remaining
     }
 
+    /** Dört büyük kart: ana sayfa kutularından (Ayarlar → Ana sayfayı düzenle). */
     private fun orderedCards(): List<View> = with(ctx) {
-        orderedCardDefs().map { d -> wideCard(d.title, d.subtitle, d.icon, d.color, d.art, d.onClick) }
+        (0 until HomeSlots.BIG).map { i ->
+            val e = HomeSlots.entryAt(this, i)
+            wideCard(e.title, e.subtitle, e.icon, e.color, e.art, appIcon = e.appIcon) { e.open(ui) }
+        }
+    }
+
+    /** Alt sıradaki kutular (sayısı ayarlardan, 3–6). */
+    private fun slotShortcuts(compact: Boolean): List<View> = (HomeSlots.BIG until HomeSlots.active()).map { i ->
+        val e = HomeSlots.entryAt(ctx, i)
+        shortcutCard(e.title, e.icon, e.color, appIcon = e.appIcon, compact = compact) { e.open(ui) }
     }
 
     // ---- Geniş ekran panosu ----
@@ -214,12 +237,10 @@ class HomePage(ui: CarUi) : Page(ui) {
             addView(side, lp(0, MATCH, 358f).margins(l = gap))
         }
         // Alt sıra az ve yazılı: geri kalan her şey "Tümü"nde, sesli komut ve ayarlar üst barda
-        val shortcuts = mutableListOf(
-            shortcutCard(t("Favoriler"), R.drawable.ic_star, 0xFF7C4A14.toInt(), 0xFFFFA726.toInt()) { ui.push(FavoritesPage(ui)) },
-            shortcutCard(t("Ayarlar"), R.drawable.ic_settings, 0xFF475569.toInt()) { ui.push(SettingsPage(ui)) },
-            shortcutCard(t("Medya"), R.drawable.ic_photo, 0xFF059669.toInt()) { ui.push(LocalMediaPage(ui)) },
-        )
-        shortcuts += shortcutCard(t("Tümü"), R.drawable.ic_apps, 0xFF334155.toInt()) { ui.push(AppsPage(ui)) }
+        // 5 ve üstü kutuda kartlar dikey ve küçük (simge üstte, yazı altta)
+        val compact = Prefs.homeSmallCount + 1 >= 5
+        val shortcuts = HomeSlots.withAll(slotShortcuts(compact),
+            shortcutCard(t("Tümü"), R.drawable.ic_apps, 0xFF334155.toInt(), compact = compact) { ui.push(AppsPage(ui)) })
         val bottom = cardRow(gap, *shortcuts.toTypedArray())
         val right = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -252,14 +273,14 @@ class HomePage(ui: CarUi) : Page(ui) {
             addView(grid, lp(0, MATCH, 703f).margins(l = gap))
         }
         val w = WeatherHub.report.value
-        val bottom = cardRow(gap,
-            shortcutCard(t("Favoriler"), R.drawable.ic_star, 0xFF7C4A14.toInt(), 0xFFFFA726.toInt()) { ui.push(FavoritesPage(ui)) },
-            shortcutCard(t("Ayarlar"), R.drawable.ic_settings, 0xFF475569.toInt()) { ui.push(SettingsPage(ui)) },
-            shortcutCard(t("Medya"), R.drawable.ic_photo, 0xFF059669.toInt()) { ui.push(LocalMediaPage(ui)) },
-            shortcutCard(w?.let { "${WeatherApi.emoji(it.code, it.isDay)} ${it.temp}°" } ?: t("Hava"),
-                R.drawable.ic_cloud, 0xFF0369A1.toInt()) { ui.push(WeatherPage(ui)) },
-            shortcutCard(t("Tümü"), R.drawable.ic_apps, 0xFF334155.toInt()) { ui.push(AppsPage(ui)) },
-        )
+        val compact = Prefs.homeSmallCount + 2 >= 5
+        val weather = shortcutCard(w?.let { "${WeatherApi.emoji(it.code, it.isDay)} ${it.temp}°" } ?: t("Hava"),
+            R.drawable.ic_cloud, 0xFF0369A1.toInt(), compact = compact) { ui.push(WeatherPage(ui)) }
+        // Hava durumu sabit, Tümü kullanıcının seçtiği yerde (en sağ seçiliyse havanın da sağında)
+        val all = shortcutCard(t("Tümü"), R.drawable.ic_apps, 0xFF334155.toInt(), compact = compact) { ui.push(AppsPage(ui)) }
+        val row = if (Prefs.allAppsPos >= Prefs.homeSmallCount) slotShortcuts(compact) + weather + all
+            else HomeSlots.withAll(slotShortcuts(compact), all) + weather
+        val bottom = cardRow(gap, *row.toTypedArray())
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
@@ -324,7 +345,36 @@ class HomePage(ui: CarUi) : Page(ui) {
      * Araç fotoğrafı: oranı korunur (782x465), araba kırpılmaz. Üstüne arabanın hattını izleyen yumuşak bir
      * gölge biner; duvar ve zemin kartın rengine erir, araba karanlıktan çıkıyormuş gibi görünür.
      */
-    private fun carPhoto(): View = with(ctx) {
+    private var carBox: FrameLayout? = null
+
+    /** Ana sayfadaki araç: kendi görselin, yoksa Aracım'da seçilen araç, o da inmediyse hazır C-HR fotoğrafı. */
+    private fun carPhoto(): View = FrameLayout(ctx).also { carBox = it; fillCar() }
+
+    private fun fillCar() {
+        val box = carBox ?: return
+        box.removeAllViews()
+        val own = when (Prefs.homeCarMode) {
+            1 -> null
+            2 -> com.newrex.auto.data.HomeCarImage.bitmap(ctx) ?: com.newrex.auto.data.CarImage.bitmap(ctx) ?: selectedCarFrame()
+            else -> com.newrex.auto.data.CarImage.bitmap(ctx) ?: selectedCarFrame()
+        }
+        if (own != null) {
+            carImage = null
+            box.addView(ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageBitmap(own)
+                setPadding(ctx.dp(10), ctx.dp(6), ctx.dp(10), ctx.dp(6))
+            }, flp(MATCH, MATCH))
+        } else box.addView(stockCarPhoto(), flp(MATCH, MATCH))
+    }
+
+    /** Aracım'da seçilen paket ve renkteki aracın önden 3/4 görünümü (indiyse). */
+    private fun selectedCarFrame(): android.graphics.Bitmap? {
+        val frames = com.newrex.auto.data.CarFrames.current.value?.frames ?: return null
+        return frames.getOrNull(com.newrex.auto.data.CarCatalog.PHOTO_FRAME)
+    }
+
+    private fun stockCarPhoto(): View = with(ctx) {
         val photo = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_XY
             setImageBitmap(CarPhoto.image.value)
@@ -419,18 +469,30 @@ class HomePage(ui: CarUi) : Page(ui) {
         }
     }
 
-    private fun wideCard(title: String, subtitle: String, res: Int, color: Int, art: CardArt.Kind, onClick: () -> Unit): View = with(ctx) {
+    private fun wideCard(title: String, subtitle: String, res: Int, color: Int, art: CardArt.Kind?,
+                         appIcon: android.graphics.drawable.Drawable? = null, onClick: () -> Unit): View = with(ctx) {
         val r = u(20f).toFloat()
         val pad = u(26f)
+        // Çizimi olmayan kutu (ör. Spotify): renginde yumuşak bir degrade
+        val artLayer: android.graphics.drawable.Drawable = if (art != null) CardArt(art, color, resources.displayMetrics.density)
+            else GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Palette.withAlpha(color, if (appIcon != null) 0x70 else 0x55), Palette.withAlpha(color, 0x14))).apply { cornerRadius = r }
         val look = LayerDrawable(arrayOf(
             rounded(CARD, r),
-            CardArt(art, color, resources.displayMetrics.density),
+            artLayer,
             rounded(0, r, 1, Palette.withAlpha(color, 0xA0)),
         ))
         FrameLayout(this).apply {
             background = pressable(look, r)
             clipToOutline = true
-            addView(badge(res, 64f, color), flp(u(64f), u(64f)).margins(pad, u(18f)))
+            // Telefon uygulaması (ör. Spotify): sağda kartın dışına taşan büyük, soluk logosu
+            appIcon?.let { HomeSlots.logoArt(it) }?.let { logo ->
+                val s = u(300f)
+                addView(ImageView(this@with).apply {
+                    setImageDrawable(logo); scaleType = ImageView.ScaleType.FIT_CENTER
+                    alpha = 0.22f; translationX = s * 0.28f; rotation = -12f
+                }, flp(s, s, Gravity.END or Gravity.CENTER_VERTICAL))
+            }
+            addView(appIcon?.let { appBadge(it) } ?: badge(res, 64f, color), flp(u(64f), u(64f)).margins(pad, u(18f)))
             addView(LinearLayout(this@with).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(text(title, 32f, bold = true))
@@ -541,14 +603,40 @@ class HomePage(ui: CarUi) : Page(ui) {
         if (PlayerHub.now.value?.kind == Kind.TV) ui.push(PlayerPage(ui)) else resumeLast(ui)
     }
 
-    private fun shortcutCard(title: String, res: Int, color: Int, tint: Int = Palette.TEXT, onClick: () -> Unit): View = with(ctx) {
+    /** Telefon uygulamasının kendi simgesi. */
+    private fun appBadge(d: android.graphics.drawable.Drawable): View = ImageView(ctx).apply {
+        setImageDrawable(d); scaleType = ImageView.ScaleType.FIT_CENTER
+    }
+
+    private fun shortcutCard(title: String, res: Int, color: Int, tint: Int = Palette.TEXT,
+                             appIcon: android.graphics.drawable.Drawable? = null, compact: Boolean = false, onClick: () -> Unit): View = with(ctx) {
         val r = u(18f).toFloat()
+        if (compact) return@with LinearLayout(this).apply {
+            // Çok kutu varken: simge üstte, ad altta (dar kutuya sığsın)
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = if (appIcon == null) pressable(rounded(CARD, r, 1, LINE), r) else pressable(LayerDrawable(arrayOf(
+                rounded(CARD, r),
+                GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Palette.withAlpha(color, 0x66), Palette.withAlpha(color, 0x12))).apply { cornerRadius = r },
+                rounded(0, r, 1, Palette.withAlpha(color, 0x99)),
+            )), r)
+            setPadding(u(6f), u(6f), u(6f), u(6f))
+            addView(appIcon?.let { appBadge(it) } ?: badge(res, 40f, color, tint), lp(u(40f), u(40f)))
+            addView(text(title, 16f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER },
+                lp(MATCH, WRAP).margins(t = u(4f)))
+            onTap(onClick)
+        }
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = pressable(rounded(CARD, r, 1, LINE), r)
+            // Telefon uygulaması: kendi marka renginde yumuşak degrade ve ince kenar
+            background = if (appIcon == null) pressable(rounded(CARD, r, 1, LINE), r) else pressable(LayerDrawable(arrayOf(
+                rounded(CARD, r),
+                GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Palette.withAlpha(color, 0x66), Palette.withAlpha(color, 0x12))).apply { cornerRadius = r },
+                rounded(0, r, 1, Palette.withAlpha(color, 0x99)),
+            )), r)
             setPadding(u(16f), 0, u(12f), 0)
-            addView(badge(res, 56f, color, tint), lp(u(56f), u(56f)))
+            addView(appIcon?.let { appBadge(it) } ?: badge(res, 56f, color, tint), lp(u(56f), u(56f)))
             addView(text(title, 23f, bold = true), lp(0, WRAP, 1f).margins(l = u(16f)))
             onTap(onClick)
         }
@@ -593,7 +681,8 @@ class HomePage(ui: CarUi) : Page(ui) {
             w?.let { it.place ?: WeatherApi.describe(it.code) } ?: t("Hava durumu"), R.drawable.ic_cloud, 0xFF7DB8FF.toInt()) {
             ui.push(WeatherPage(ui))
         }
-        shortcuts += Shortcut(t("Tümü"), t("Tüm uygulamalar"), R.drawable.ic_apps, 0xFF94A3B8.toInt()) { ui.push(AppsPage(ui)) }
+        val allSc = Shortcut(t("Tümü"), t("Tüm uygulamalar"), R.drawable.ic_apps, 0xFF94A3B8.toInt()) { ui.push(AppsPage(ui)) }
+        if (Prefs.allAppsPos >= 3) shortcuts += allSc else shortcuts.add(Prefs.allAppsPos, allSc)
 
         val usable = lastWidth - container.paddingLeft - container.paddingRight
         val cols = (usable / dp(120)).coerceIn(2, 4)

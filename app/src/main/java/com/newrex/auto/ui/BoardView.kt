@@ -73,7 +73,7 @@ class BoardView(private val ui: CarUi, private val scope: CoroutineScope) : Fram
             lp(ctx.dp(48), ctx.dp(48)).margins(l = ctx.dp(10)))
         addView(buttons, flp(WRAP, WRAP, Gravity.TOP or Gravity.END).margins(t = ctx.dp(14), r = ctx.dp(16)))
         // Sesli komut sürücü tarafında (sol üst), küçük
-        addView(micButton(ui, 44), flp(ctx.dp(44), ctx.dp(44), Gravity.TOP or Gravity.START).margins(t = ctx.dp(16), l = ctx.dp(16)))
+        addView(micButton(ui, 56), flp(ctx.dp(56), ctx.dp(56), Gravity.TOP or Gravity.START).margins(t = ctx.dp(14), l = ctx.dp(14)))
 
         bottomHint = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL

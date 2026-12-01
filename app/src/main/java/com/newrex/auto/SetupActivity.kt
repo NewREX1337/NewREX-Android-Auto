@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
  */
 class SetupActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var watch: kotlinx.coroutines.Job? = null
     private lateinit var list: LinearLayout
     private lateinit var progress: TextView
 
@@ -91,6 +92,17 @@ class SetupActivity : Activity() {
                     "com.google.android.projection.gearhead.companion.settings.DefaultSettingsActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         },
+        Step(t("Google Maps yol tarifi göstergede"),
+            t("Google Maps'te yol tarifi başlatınca sıradaki dönüş, mesafe ve varış süresi NewREX göstergesinde de görünür. Açılan listede NewREX'i bulup izin ver. NewREX sadece Google Maps'in bildirimini okur; başka hiçbir bildirime bakmaz, hiçbir yere göndermez."),
+            { NavListener.enabled(this) }, t("İzin ver"), optional = true) {
+            NavListener.openSettings(this)
+        },
+        Step(t("Yapay zekâ asistanı"),
+            t("Arabada mikrofona sorduğun her şeyi Google'ın yapay zekâsı Gemini cevaplasın. Ücretsiz anahtar gerekir; nasıl alınacağı NewREX ana ekranındaki “Yapay zekâ asistanı” bölümünde adım adım yazıyor."),
+            { com.newrex.auto.data.Gemini.configured }, t("Ücretsiz anahtar al"), optional = true) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(com.newrex.auto.data.Gemini.KEY_URL))) }
+            toast(t("Anahtarı kopyalayıp NewREX ana ekranındaki “Yapay zekâ asistanı” bölümüne yapıştır."))
+        },
         Step(t("Geliştirici seçenekleri"),
             t("Telefon uygulamalarını araçta açmak için gerekli. Ayarlar → Telefon hakkında → Yazılım bilgileri → Yapım numarası'na 7 kez dokun."),
             { Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1 }, t("Telefon hakkında'yı aç"), optional = true) {
@@ -136,6 +148,9 @@ class SetupActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        // Yardımcı kurulumdan sonra arka planda bağlanır; ekran açıkken de "Hazır" olsun (elle Başlat'a basmaya gerek kalmasın)
+        watch?.cancel()
+        watch = scope.launch { DirectApps.ownState.collect { refresh() } }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

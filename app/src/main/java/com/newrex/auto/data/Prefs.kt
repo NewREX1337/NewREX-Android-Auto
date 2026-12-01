@@ -144,6 +144,20 @@ object Prefs {
 
     // ---- Kart sırası ----
 
+    /** Ana sayfa kutuları (7 tane; "" varsayılan, "sec:<bölüm>", "app:<paket>"). [com.newrex.auto.pages.HomeSlots] */
+    var homeSlots: List<String>
+        get() {
+            val raw = sp.getString("homeSlots", null) ?: return emptyList()
+            val arr = JSONArray(raw)
+            return (0 until arr.length()).map { arr.getString(it) }
+        }
+        set(list) {
+            val arr = JSONArray()
+            list.forEach { arr.put(it) }
+            sp.edit().putString("homeSlots", arr.toString()).apply()
+            bump()
+        }
+
     var cardOrder: List<String>
         get() {
             val raw = sp.getString("cardOrder", null) ?: return emptyList()
@@ -182,6 +196,47 @@ object Prefs {
         set(v) { sp.edit().putInt("speedVol", v).apply(); bump() }
 
     /** Kullanıcının kendi TomTom anahtarı (isteğe bağlı; trafik ve trafikli rota için). Sadece telefonda saklanır. */
+    /** Ana sayfa Araç kartındaki fotoğraf: 0 Aracım'daki araç, 1 hazır C-HR fotoğrafı, 2 ayrı seçilen görsel. */
+    /** Ana sayfa alt sırasında "Tümü" düğmesinin yeri (0 en sol … 3 en sağ). Kaldırılamaz, sadece yeri değişir. */
+    var allAppsPos: Int
+        get() = sp.getInt("allAppsPos", 3).coerceIn(0, homeSmallCount)
+        set(v) { sp.edit().putInt("allAppsPos", v.coerceIn(0, 6)).apply(); bump() }
+
+    /** Araçta son açılan telefon uygulamaları (paket adları, en yenisi başta, en fazla 8). Sadece telefonda tutulur. */
+    var recentApps: List<String>
+        get() = sp.getString("recentApps", "")!!.split(',').filter { it.isNotBlank() }
+        set(v) { sp.edit().putString("recentApps", v.take(8).joinToString(",")).apply() }
+
+    fun noteAppOpened(pkg: String) { recentApps = listOf(pkg) + recentApps.filter { it != pkg } }
+
+    /** Ana sayfa alt sırasındaki kutu sayısı (Tümü hariç): 3–6. Kutular sayıya göre küçülür. */
+    var homeSmallCount: Int
+        get() = sp.getInt("homeSmallCount", 3).coerceIn(3, 6)
+        set(v) { sp.edit().putInt("homeSmallCount", v.coerceIn(3, 6)).apply(); bump() }
+
+    var homeCarMode: Int
+        get() = sp.getInt("homeCarMode", 0)
+        set(v) { sp.edit().putInt("homeCarMode", v).apply(); bump() }
+
+    /** Yapay zekâ asistanı için kullanıcının kendi Google Gemini anahtarı (sadece telefonda). */
+    /** Claude (Anthropic) API anahtarı; varsa asistan Claude'u kullanır. Sadece telefonda saklanır. */
+    var claudeKey: String
+        get() = sp.getString("claudeKey", "") ?: ""
+        set(v) { sp.edit().putString("claudeKey", v).apply(); bump() }
+
+    /** Asistanın doğal sesi (Gemini ses adı, ör. "Kore"); boşsa telefonun kendi sesi. */
+    var aiVoice: String
+        get() = sp.getString("aiVoice", "Kore") ?: ""
+        set(v) { sp.edit().putString("aiVoice", v).apply() }
+
+    var geminiKey: String
+        get() = sp.getString("geminiKey", "") ?: ""
+        set(v) { sp.edit().putString("geminiKey", v).apply(); bump() }
+    /** Çalıştığı görülen Gemini modeli. */
+    var geminiModel: String
+        get() = sp.getString("geminiModel", "") ?: ""
+        set(v) { sp.edit().putString("geminiModel", v).apply() }
+
     var tomtomKey: String
         get() = sp.getString("tomtomKey", "") ?: ""
         set(v) { sp.edit().putString("tomtomKey", v).apply(); bump() }
@@ -195,6 +250,10 @@ object Prefs {
     var obdMac: String
         get() = sp.getString("obdMac", "") ?: ""
         set(v) { sp.edit().putString("obdMac", v).apply(); bump() }
+    /** Okunan şasi numarası (her seferinde okunamayabiliyor; bir kez okununca saklanır, telefonda kalır). */
+    var obdVin: String
+        get() = sp.getString("obdVin", "") ?: ""
+        set(v) { sp.edit().putString("obdVin", v).apply() }
     var obdName: String
         get() = sp.getString("obdName", "") ?: ""
         set(v) { sp.edit().putString("obdName", v).apply(); bump() }
@@ -240,6 +299,16 @@ object Prefs {
     }
 
     /** Araç sayfası göstergesinin ortası: 0 dönen araç, 1 harita. */
+    /** Gösterge görünümü: 0 Klasik, 1 Sport. */
+    /** Harita renkleri: 0 Koyu, 1 Açık. */
+    var mapStyle: Int
+        get() = sp.getInt("mapStyle", 1).coerceIn(0, 1)
+        set(v) { sp.edit().putInt("mapStyle", v.coerceIn(0, 1)).apply() }
+
+    var gaugeStyle: Int
+        get() = sp.getInt("gaugeStyle", 0)
+        set(v) { sp.edit().putInt("gaugeStyle", v).apply() }
+
     var dashCenter: Int
         get() = sp.getInt("dashCenter", 0)
         set(v) { sp.edit().putInt("dashCenter", v).apply(); destination.value++ }

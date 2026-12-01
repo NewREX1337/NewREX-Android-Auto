@@ -32,6 +32,7 @@ import com.newrex.auto.ui.panel
 import com.newrex.auto.ui.pill
 import com.newrex.auto.ui.tileGrid
 import com.newrex.auto.ui.verticalList
+import com.newrex.auto.ui.listWithArrows
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -65,7 +66,7 @@ class TvPage(ui: CarUi, private val source: Source = Source.FREE) : Page(ui) {
 
         val left = panel().apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            addView(verticalList(groups), lp(MATCH, MATCH))
+            addView(listWithArrows(verticalList(groups)), lp(MATCH, MATCH))
         }
         val right = FrameLayout(this).apply {
             addView(tileGrid(tiles), flp(MATCH, MATCH))

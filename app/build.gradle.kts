@@ -19,8 +19,8 @@ android {
         applicationId = "com.newrex.auto"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.6.0"
+        versionCode = 19
+        versionName = "1.7.0"
         // Harita kütüphanesi her işlemci türü için ayrı dosya getiriyor; telefonlarda sadece ARM kullanılıyor
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -99,5 +99,7 @@ dependencies {
     // Araç görselinin arka planını silmek için: Google'ın telefonda çalışan modeli, görsel hiçbir yere gönderilmez
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Yapay zekâ asistanı: Claude (Anthropic'in resmi Java/Kotlin kütüphanesi)
+    implementation("com.anthropic:anthropic-java:3.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

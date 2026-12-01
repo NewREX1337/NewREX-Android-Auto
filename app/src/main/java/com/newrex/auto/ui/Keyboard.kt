@@ -24,6 +24,8 @@ class KeyboardView(
     doneLabel: String,
     private val onDone: (String) -> Unit,
     private val onClose: () -> Unit,
+    /** Her harfte yazının son hali (ör. haritada anında öneri göstermek için). */
+    private val onType: ((String) -> Unit)? = null,
 ) : FrameLayout(context) {
 
     private enum class Layout { LETTERS, SYMBOLS }
@@ -55,6 +57,8 @@ class KeyboardView(
     private val hintText = hint
     private val input: TextView
     private val keyRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    /** Girişin üstündeki öneriler (en fazla 4 satır). Boş liste gizler. */
+    private val suggestBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var layout = Layout.LETTERS
     private var shift = false
 
@@ -68,6 +72,7 @@ class KeyboardView(
             background = rounded(0xF2161A2B.toInt(), context.dpf(20))
             setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(8))
         }
+        panel.addView(suggestBox, lp(MATCH, WRAP))
         input = context.label("", 19f).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(context.dp(16), 0, context.dp(16), 0)
@@ -142,7 +147,27 @@ class KeyboardView(
         refresh()
     }
 
+    fun showSuggestions(rows: List<Pair<String, String>>, onPick: (Int) -> Unit) {
+        suggestBox.removeAllViews()
+        rows.take(4).forEachIndexed { i, (title, sub) ->
+            suggestBox.addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(context.dp(14), 0, context.dp(14), 0)
+                background = rounded(Palette.SURFACE_STRONG, context.dpf(12))
+                addView(context.icon(R.drawable.ic_place, 20, Palette.accent), lp(context.dp(20), context.dp(20)).margins(r = context.dp(10)))
+                addView(context.label(title, 17f, bold = true, lines = 1), lp(WRAP, WRAP))
+                if (sub.isNotBlank()) addView(context.label("  " + sub, 14f, Palette.TEXT_DIM, lines = 1), lp(0, WRAP, 1f))
+                isClickable = true
+                setOnClickListener { onPick(i) }
+            }, lp(MATCH, context.dp(42)).margins(b = context.dp(6)))
+        }
+    }
+
+    private var lastTyped: String? = null
+
     private fun refresh() {
+        if (onType != null && text.toString() != lastTyped) { lastTyped = text.toString(); onType.invoke(text.toString()) }
         if (text.isEmpty()) {
             input.text = hintText
             input.setTextColor(Palette.TEXT_FAINT)

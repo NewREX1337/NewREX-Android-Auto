@@ -20,20 +20,21 @@ object PlaceSearch {
     }
 
     /** null: internete ulaşılamadı. */
-    fun search(query: String, nearLat: Double?, nearLng: Double?): List<Place>? {
+    /** [typeahead]: yazı daha bitmedi (yarım kelime de eşleşsin), hızlı ve az sonuç. */
+    fun search(query: String, nearLat: Double?, nearLng: Double?, typeahead: Boolean = false): List<Place>? {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        return (if (TomTom.has) tomtom(q, nearLat, nearLng) else null) ?: photon(q, nearLat, nearLng)
+        return (if (TomTom.has) tomtom(q, nearLat, nearLng, typeahead) else null) ?: photon(q, nearLat, nearLng, typeahead)
     }
 
     private fun lang() = if (com.newrex.auto.I18n.locale().language == "tr") "tr-TR" else "en-US"
 
-    private fun tomtom(q: String, lat: Double?, lng: Double?): List<Place>? = runCatching {
+    private fun tomtom(q: String, lat: Double?, lng: Double?, typeahead: Boolean): List<Place>? = runCatching {
         val enc = URLEncoder.encode(q, "UTF-8").replace("+", "%20")
         val near = if (lat != null && lng != null) String.format(Locale.US, "&lat=%.4f&lon=%.4f", lat, lng) else ""
         val url = (if (Prefs.tomtomOrbis) "https://api.tomtom.com/maps/orbis/places/search/$enc.json?apiVersion=1"
             else "https://api.tomtom.com/search/2/search/$enc.json?") +
-            "&limit=10&typeahead=false&language=${lang()}$near&key=${TomTom.key}"
+            "&limit=${if (typeahead) 5 else 10}&typeahead=$typeahead&language=${lang()}$near&key=${TomTom.key}"
         http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) return null
             val arr = JSONObject(r.body!!.string()).getJSONArray("results")
@@ -47,9 +48,9 @@ object PlaceSearch {
         }
     }.getOrNull()
 
-    private fun photon(q: String, lat: Double?, lng: Double?): List<Place>? = runCatching {
+    private fun photon(q: String, lat: Double?, lng: Double?, typeahead: Boolean): List<Place>? = runCatching {
         val near = if (lat != null && lng != null) String.format(Locale.US, "&lat=%.4f&lon=%.4f", lat, lng) else ""
-        val url = "https://photon.komoot.io/api/?q=${URLEncoder.encode(q, "UTF-8")}&limit=10$near"
+        val url = "https://photon.komoot.io/api/?q=${URLEncoder.encode(q, "UTF-8")}&limit=${if (typeahead) 5 else 10}$near"
         http.newCall(Request.Builder().url(url).header("User-Agent", "NewREX-Android-Auto").build()).execute().use { r ->
             if (!r.isSuccessful) return null
             val arr = JSONObject(r.body!!.string()).getJSONArray("features")

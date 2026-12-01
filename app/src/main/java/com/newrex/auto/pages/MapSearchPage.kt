@@ -25,8 +25,68 @@ import com.newrex.auto.ui.onTap
 import com.newrex.auto.ui.panel
 import com.newrex.auto.ui.pill
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Harita araması klavyesi: yazarken (kısa bir duraksamadan sonra) en yakın 4 sonuç klavyenin üstünde çıkar; birine
+ * basınca o yer hedef olur. "Ara"ya basılırsa tüm sonuçlar sayfası açılır.
+ */
+fun openMapSearch(ui: CarUi, initial: String = "") {
+    val scope = kotlinx.coroutines.MainScope()
+    var job: kotlinx.coroutines.Job? = null
+    ui.showKeyboard(t("Adres ya da yer ara"), initial = initial, suggest = { q, show ->
+        job?.cancel()
+        if (q.trim().length < 2) { show(emptyList()) {}; return@showKeyboard }
+        job = scope.launch {
+            kotlinx.coroutines.delay(250)
+            val here = DriveState.bestLocation(ui.ctx)
+            val res = withContext(Dispatchers.IO) { PlaceSearch.search(q, here?.latitude, here?.longitude, typeahead = true) } ?: return@launch
+            val top = res.take(4)
+            show(top.map { it.name to it.address }) { i ->
+                val p = top[i]
+                ui.hideKeyboard()
+                Prefs.setDestination(p.lat, p.lng, p.name)
+                Prefs.dashCenter = 1
+                scope.cancel()
+            }
+        }
+    }) { q -> scope.cancel(); ui.push(MapSearchPage(ui, q)) }
+}
+
+/** Tam ekran harita: göstergedeki haritanın büyük hali; arama üst barda. */
+class FullMapPage(ui: CarUi) : Page(ui) {
+    override val title = t("Harita")
+    private var map: com.newrex.auto.ui.DashMap? = null
+
+    override fun build(): View = with(ctx) {
+        android.widget.FrameLayout(this).apply {
+            addView(com.newrex.auto.ui.DashMap(this@with).also { map = it }, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+            // Arama: sol üstte büyük düğme
+            addView(pill(t("Adres ya da yer ara"), R.drawable.ic_search, heightDp = 44) { openMapSearch(ui) },
+                android.widget.FrameLayout.LayoutParams(WRAP, dp(44)).apply { leftMargin = dp(14); topMargin = dp(12) })
+            // Sağ üst: harita rengi (Koyu / Açık) ve tam ekrandan çık
+            addView(LinearLayout(this@with).apply {
+                orientation = LinearLayout.HORIZONTAL
+                val styleBtn = android.widget.FrameLayout(this@with)
+                fun refresh() {
+                    styleBtn.removeAllViews()
+                    styleBtn.addView(pill(if (Prefs.mapStyle == 1) t("Açık harita") else t("Koyu harita"), R.drawable.ic_palette, heightDp = 44) {
+                        Prefs.mapStyle = if (Prefs.mapStyle == 1) 0 else 1
+                        map?.loadStyle()
+                        refresh()
+                    })
+                }
+                refresh()
+                addView(styleBtn, lp(WRAP, dp(44)).margins(r = dp(10)))
+                addView(pill(t("Küçült"), R.drawable.ic_fullscreen_exit, heightDp = 44) { ui.back() }, lp(WRAP, dp(44)))
+            }, android.widget.FrameLayout.LayoutParams(WRAP, dp(44), Gravity.TOP or Gravity.END).apply { rightMargin = dp(14); topMargin = dp(12) })
+        }
+    }
+
+    override fun onDestroy() { map?.destroy(); map = null }
+}
 
 /** Harita araması sonuçları: dokununca o yer hedef olur ve haritaya dönülür. */
 class MapSearchPage(ui: CarUi, private val query: String) : Page(ui) {
@@ -67,7 +127,7 @@ class MapSearchPage(ui: CarUi, private val query: String) : Page(ui) {
                 }
             }
             list.addView(pill(t("Başka bir şey ara"), R.drawable.ic_search, heightDp = 44) {
-                ui.showKeyboard(t("Adres ya da yer ara"), initial = query) { q -> ui.back(); ui.push(MapSearchPage(ui, q)) }
+                ui.back(); openMapSearch(ui, query)
             }, lp(WRAP, dp(44)).margins(t = dp(6)))
         }
         ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(list) }

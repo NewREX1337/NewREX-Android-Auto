@@ -322,30 +322,11 @@ class SettingsPage(ui: CarUi) : Page(ui) {
             t("Ana ekranda üst bar ve mini oynatıcı gizlenir, kartlar büyür. Diğer sayfalarda geri tuşu için üst bar görünür kalır."),
             Prefs.immersiveMode) { Prefs.immersiveMode = it; ui.refreshChrome() })
 
-        body.addView(section(t("Ana ekran kart sırası"), LinearLayout(this).apply {
+        body.addView(section(t("Ana sayfa kutuları"), LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val ids = listOf("tv", "youtube", "radio", "web")
-            val names = mapOf("tv" to "TV", "youtube" to "YouTube", "radio" to t("Radyo"), "web" to "Web")
-            val order = Prefs.cardOrder.let { if (it.size == 4 && it.toSet() == ids.toSet()) it else ids }
-            order.forEachIndexed { i, id ->
-                addView(LinearLayout(this@with).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(4), dp(4), 0, dp(4))
-                    addView(label("${i + 1}. ${names[id] ?: id}", 16f, bold = true), lp(0, WRAP, 1f))
-                    fun move(to: Int) {
-                        val list = order.toMutableList()
-                        list[i] = list[to].also { list[to] = list[i] }
-                        Prefs.cardOrder = list
-                        refresh()
-                    }
-                    if (i > 0) addView(circleButton(R.drawable.ic_up, 40) { move(i - 1) }, lp(dp(40), dp(40)).margins(r = dp(8)))
-                    else addView(View(this@with), lp(dp(40), dp(40)).margins(r = dp(8)))
-                    if (i < order.lastIndex) addView(circleButton(R.drawable.ic_down, 40) { move(i + 1) }, lp(dp(40), dp(40)))
-                    else addView(View(this@with), lp(dp(40), dp(40)))
-                }, lp(MATCH, WRAP))
-            }
-            addView(hint(t("Ana ekrandaki dört büyük kartın sırası.")), lp(MATCH, WRAP).margins(t = dp(8)))
+            addView(hint(t("Ana sayfadaki kutulara istediğini koy: NewREX'in bir bölümü ya da telefondaki bir uygulama (Spotify, WhatsApp…).")),
+                lp(MATCH, WRAP).margins(b = dp(10)))
+            addView(pill(t("Ana sayfayı düzenle"), R.drawable.ic_edit, heightDp = 44) { ui.push(HomeSlotsEditPage(ui)) }, lp(WRAP, dp(44)))
         }))
     }
 

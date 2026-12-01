@@ -210,7 +210,6 @@
 211|Nueva versión: {0}
 212|Novedades:\n{0}\n\n
 213|Tu versión: {0}
-214|Descargar
 215|Tiempo de aparcamiento
 216|Tu tiempo de aparcamiento termina en {0} minutos
 217|Tu tiempo de aparcamiento ha terminado
@@ -304,7 +303,6 @@
 305|Velocidad, viaje, mantenimiento
 306|Por horas y por días
 307|Comando de voz
-308|\"Abre TRT 1\", \"el tiempo\", \"ajustes\"
 309|Internet
 310|Ajustes
 311|Tema, sonido, conducción
@@ -358,8 +356,6 @@
 360|Con el botón arcoíris puedes elegir cualquier color.
 361|Inicio a pantalla completa
 362|En el inicio se ocultan la barra superior y el minirreproductor y las tarjetas crecen. En otras páginas la barra sigue visible para el botón atrás.
-363|Orden de tarjetas del inicio
-364|Orden de las cuatro tarjetas grandes del inicio.
 365|Ecualizador de 5 bandas. Funciona en radio, TV y podcasts.
 366|Ajustar
 367|Saludo de voz
@@ -510,13 +506,11 @@
 529|Llevas parado: {0}
 530|Al apagar el coche se guarda tu ubicación; ábrela en el mapa desde \"¿Dónde está mi coche?\" en el teléfono.
 531| — ábrela en el mapa desde el teléfono y pon un recordatorio de aparcamiento.
-532|Escuchando… p. ej. \"Abre TRT 1\", \"el tiempo\", \"busca Tarkan en YouTube\", \"abre Spotify\"
 533|Son las {0}
 534|Ajusta el volumen con el mando del coche
 535|Buscando: {0}
 536|Abriendo {0}
 537|Buscar podcasts: {0}
-538|No entendí: \"{0}\". Di \"ayuda\" para ver ejemplos.
 540|Actualizando el tiempo…
 541|Cargando el tiempo…
 542|Por horas
@@ -586,7 +580,6 @@
 606|🛢️ ¡Cambio de aceite atrasado {0} km!
 607|🛢️ Faltan {0} km para el cambio de aceite
 608|🌧️ Se espera lluvia en las próximas horas ({0} %). ¡Conduce con cuidado!
-609|No se puede escribir conduciendo. Inténtalo aparcado.
 610|Conduciendo
 611|TV en directo • toca para ver la imagen
 612|Estás conduciendo
@@ -607,8 +600,6 @@
 627|Cerrar
 628|📱 Teléfono
 629|espacio
-630|Ejemplos: \"Abre TRT 1\", \"Kral FM\", \"el tiempo\", \"ajustes\", \"ecualizador\", \"busca Tarkan en YouTube\", \"abre Spotify\", \"siguiente\", \"pausa\", \"qué hora es\", \"inicio\".
-631|La app que tocas se abre directamente en esta pantalla.
 632|{0} abierta en la pantalla del coche. Toca ⌂ para volver a NewREX
 633|Se está pidiendo el permiso de Shizuku en tu teléfono; si lo concedes, las apps se abren sin duplicar pantalla.
 636|No se concedió el permiso de Shizuku.
@@ -800,3 +791,70 @@
 836|Para abrir apps del teléfono en el coche, haz una vez la Configuración en NewREX en el teléfono.
 837|Escribe aquí el código de 6 dígitos de la pantalla.
 838|Conéctate al Wi-Fi. En la página, entra en “Depuración inalámbrica” y toca “Vincular dispositivo con código”. Arriba aparece sola la casilla de NewREX: escribe los 6 dígitos y envía. Una vez por teléfono.
+839|Ver registro OBD
+840|Aún no hay registro. Se llena cuando el adaptador se conecta en el coche con el contacto puesto.
+841|Registro OBD
+842|Compartir
+843|Di lo que quieres
+844|Te escucho… ¿Qué quieres que haga?
+845|Entendí “{0}”, pero no sé qué hacer. ¿Qué quieres que haga?
+846|No lo entendí. ¿Qué quieres que haga? ¿Puedes repetirlo?
+847|Sin clave
+848|Pega aquí tu clave de Gemini
+849|Asistente de IA
+850|Opcional. Al tocar el micrófono en el coche, cualquier pregunta que no sea un comando de NewREX (abrir canal, tiempo, etc.) la responde la IA de Google, Gemini; la respuesta se muestra y se lee en voz alta. Basta una clave gratuita de Gemini. La clave se guarda solo en este teléfono; solo tu pregunta va a Google.
+851|Cómo conseguir una clave gratis (2 minutos, sin tarjeta):\n1. Toca “Obtener clave gratis” abajo. Inicia sesión con tu cuenta de Google (basta Gmail).\n2. En la página, toca “Create API key”. Si pide un proyecto, elige el existente o “Create project”.\n3. Toca el icono de copiar junto al texto largo (empieza por AIza).\n4. Vuelve a NewREX, mantén pulsado el cuadro de abajo, “Pegar” y luego “Guardar y probar”.\nCuando diga “Funciona”, listo: toca el micrófono en el coche y pregunta.
+852|Funciona ✓ Toca el micrófono en el coche y pregunta lo que quieras.
+853|Clave incorrecta. Asegúrate de copiarla entera.
+854|Que la IA de Google, Gemini, responda lo que preguntes al micrófono en el coche. Hace falta una clave gratuita; cómo obtenerla está paso a paso en la sección “Asistente de IA” de la pantalla principal de NewREX.
+855|Copia la clave y pégala en la sección “Asistente de IA” de la pantalla principal de NewREX.
+856|Pensando…
+857|La clave de IA no funciona. Revísala en NewREX → Asistente de IA en el teléfono.
+858|Se alcanzó el límite gratuito, inténtalo un poco más tarde.
+859|No hay conexión a Internet.
+860|Ahora no hay respuesta, inténtalo de nuevo.
+861|Editar inicio
+862|Pon lo que quieras en las casillas
+863|App del teléfono
+864|{0} se abrió en el teléfono; inicia la duplicación para verlo en el coche.
+865|¿Qué ponemos en esta casilla?
+866|Inicio actualizado
+867|Volver al predeterminado
+868|Toca la casilla que quieras cambiar. Puedes poner una sección de NewREX o una app del teléfono (Spotify, WhatsApp…).
+869|Casilla grande {0}
+870|Casilla inferior {0}
+871|Cambiar
+872|Casillas del inicio
+873|Pon lo que quieras en las casillas del inicio: una sección de NewREX o una app del teléfono (Spotify, WhatsApp…).
+874|Ruta de Google Maps en el cuadro
+875|Al iniciar una ruta en Google Maps, el próximo giro, la distancia y la hora de llegada también aparecen en el cuadro de NewREX. Busca NewREX en la lista y permítelo. NewREX solo lee la notificación de Google Maps y no envía nada.
+876|Actualizar
+877|Descargando… {0} %
+878|No se pudo descargar; se abre la página de descarga.
+879|Ya está NewREX {0}. Abre NewREX en el teléfono y toca “Actualizar”.
+880|Foto de la casilla Coche
+881|El coche de «Mi coche»
+882|Foto C-HR estándar
+883|Posición del botón Todo
+884|El botón Todo siempre queda en la fila de abajo; solo puedes cambiar su lugar.
+885|Posición {0}
+886|rpm
+887|Marcha
+888|Pantalla completa
+889|Reducir
+890|Calculando ruta…
+891|Casillas de la fila inferior
+892|Aumenta para añadir más apps; las casillas se reducen.
+893|Buscar apps
+894|Borrar búsqueda
+895|Usadas recientemente
+896|Música y audio
+897|Vídeo y TV
+898|Mapas y conducción
+899|Mensajería y social
+900|Noticias y lectura
+901|Fotos
+902|Juegos
+903|Herramientas
+904|Mapa claro
+905|Mapa oscuro

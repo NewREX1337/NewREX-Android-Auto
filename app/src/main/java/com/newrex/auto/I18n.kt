@@ -38,7 +38,9 @@ object I18n {
     /** "auto" → telefonun dili destekleniyorsa o, değilse İngilizce. */
     fun resolve(choice: String): String {
         if (choice != AUTO && LANGS.any { it.code == choice }) return choice
-        val sys = Locale.getDefault().language
+        // Telefonun kendi dili (araç ekranı farklı dilde ayarlıysa uygulama ona kaymasın)
+        val sys = runCatching { android.content.res.Resources.getSystem().configuration.locales[0].language }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: Locale.getDefault().language
         return if (LANGS.any { it.code == sys }) sys else "en"
     }
 

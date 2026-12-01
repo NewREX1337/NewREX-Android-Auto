@@ -210,7 +210,6 @@
 211|Nuova versione: {0}
 212|Novità:\n{0}\n\n
 213|La tua versione: {0}
-214|Scarica
 215|Durata sosta
 216|La tua sosta scade tra {0} minuti
 217|La tua sosta è scaduta
@@ -304,7 +303,6 @@
 305|Velocità, viaggio, manutenzione
 306|Orario e giornaliero
 307|Comando vocale
-308|\"Apri TRT 1\", \"meteo\", \"impostazioni\"
 309|Internet
 310|Impostazioni
 311|Tema, audio, guida
@@ -358,8 +356,6 @@
 360|Con il pulsante arcobaleno puoi scegliere qualsiasi colore.
 361|Home a schermo intero
 362|Nella home la barra in alto e il mini player sono nascosti e le schede si ingrandiscono. Nelle altre pagine la barra resta per il tasto indietro.
-363|Ordine schede della home
-364|Ordine delle quattro schede grandi nella home.
 365|Equalizzatore a 5 bande. Funziona con radio, TV e podcast.
 366|Regola
 367|Saluto vocale
@@ -510,13 +506,11 @@
 529|Sei fermo da: {0}
 530|Quando l'auto si spegne la posizione viene salvata; aprila sulla mappa da \"Dov'è la mia auto?\" sul telefono.
 531| — aprila sulla mappa dal telefono e imposta un promemoria per la sosta.
-532|Ti ascolto… es. \"Apri TRT 1\", \"meteo\", \"cerca Tarkan su YouTube\", \"apri Spotify\"
 533|Sono le {0}
 534|Regola il volume con la manopola dell'auto
 535|Ricerca: {0}
 536|Apro {0}
 537|Cerca podcast: {0}
-538|Non ho capito: \"{0}\". Di' \"aiuto\" per gli esempi.
 540|Aggiornamento meteo…
 541|Caricamento meteo…
 542|Orario
@@ -586,7 +580,6 @@
 606|🛢️ Cambio olio in ritardo di {0} km!
 607|🛢️ Mancano {0} km al cambio olio
 608|🌧️ Pioggia prevista nelle prossime ore ({0}%). Guida con prudenza!
-609|Non puoi scrivere durante la guida. Riprova da fermo.
 610|In marcia
 611|TV in diretta • tocca per l'immagine
 612|Stai guidando
@@ -607,8 +600,6 @@
 627|Chiudi
 628|📱 Telefono
 629|spazio
-630|Esempi: \"Apri TRT 1\", \"Kral FM\", \"meteo\", \"impostazioni\", \"equalizzatore\", \"cerca Tarkan su YouTube\", \"apri Spotify\", \"successivo\", \"pausa\", \"che ore sono\", \"home\".
-631|L'app che tocchi si apre direttamente su questo schermo.
 632|{0} aperta sullo schermo dell'auto. Tocca ⌂ per tornare a NewREX
 633|Sul telefono viene chiesto il permesso Shizuku; se lo concedi, le app si aprono senza mirroring.
 636|Il permesso Shizuku non è stato concesso.
@@ -800,3 +791,70 @@
 836|Per aprire le app del telefono in auto, fai una volta la Configurazione in NewREX sul telefono.
 837|Scrivi qui il codice a 6 cifre sullo schermo.
 838|Sii in Wi-Fi. Nella pagina entra in “Debug wireless” e tocca “Associa dispositivo con codice”. In alto compare da sola la casella di NewREX: scrivi le 6 cifre e invia. Una volta per telefono.
+839|Mostra registro OBD
+840|Ancora nessun registro. Si riempie quando l'adattatore si collega in auto con il quadro acceso.
+841|Registro OBD
+842|Condividi
+843|Di' cosa vuoi
+844|Ti ascolto… Cosa vuoi che faccia?
+845|Ho capito “{0}” ma non so cosa fare. Cosa vuoi che faccia?
+846|Non ho capito. Cosa vuoi che faccia? Puoi ripetere?
+847|No key
+848|Paste your Gemini key here
+849|AI assistant
+850|Optional. When you tap the mic in the car, any question that doesn't match NewREX's own commands (open channel, weather etc.) is answered by Google's AI, Gemini; the answer is shown on screen and read aloud. E.g. route, recipe or general questions. A free Gemini key is enough. The key is stored only on this phone; only your question is sent to Google.
+851|How to get a free key (2 minutes, no credit card):\n1. Tap “Get a free key” below. Sign in with your Google account (your Gmail account is enough).\n2. On the page that opens, tap “Create API key”. If it asks for a project, pick the existing one or tap “Create project”.\n3. Tap the copy icon next to the long text (it starts with AIza).\n4. Come back to NewREX, long-press the box below, tap “Paste”, then tap “Save and test”.\nWhen it says “Working”, you're done: tap the mic in the car and ask anything.
+852|Working ✓ Tap the mic in the car and ask anything.
+853|The key is wrong. Make sure you copied all of it.
+854|Let Google's AI, Gemini, answer anything you ask the mic in the car. A free key is needed; how to get it is explained step by step in the “AI assistant” section on NewREX's main screen.
+855|Copy the key and paste it into the “AI assistant” section on NewREX's main screen.
+856|Thinking…
+857|The AI key isn't working. Check it in NewREX → AI assistant on your phone.
+858|The free usage limit is reached, try again a bit later.
+859|Couldn't connect to the internet.
+860|Couldn't get an answer right now, try again.
+861|Edit home screen
+862|Put anything in the tiles
+863|Phone app
+864|{0} opened on the phone; start mirroring to see it on the car screen.
+865|What should go in this tile?
+866|Home screen updated
+867|Back to default
+868|Tap the tile you want to change. You can put a NewREX section or an app from your phone (Spotify, WhatsApp…).
+869|Large tile {0}
+870|Bottom tile {0}
+871|Change
+872|Home screen tiles
+873|Put anything you like in the home screen tiles: a NewREX section or an app from your phone (Spotify, WhatsApp…).
+874|Google Maps directions on the gauges
+875|When you start directions in Google Maps, the next turn, distance and arrival time also show on NewREX's gauges. Find NewREX in the list that opens and allow it. NewREX only reads Google Maps' notification; it never looks at any other notification and sends nothing anywhere.
+876|Update
+877|Downloading… {0}%
+878|Couldn't download; opening the download page.
+879|NewREX {0} is out. Open NewREX on your phone and tap “Update”.
+880|Photo on the Car card
+881|The car from My car
+882|Stock C-HR photo
+883|Position of the All button
+884|The All button always stays in the bottom row; you can only change where it sits.
+885|Position {0}
+886|r/min
+887|Gear
+888|Full screen
+889|Exit full screen
+890|Calculating route…
+891|Boxes in the bottom row
+892|Increase to add more apps; the boxes shrink to fit.
+893|Search apps
+894|Clear search
+895|Recently used
+896|Music & audio
+897|Video & TV
+898|Maps & driving
+899|Messaging & social
+900|News & reading
+901|Photos
+902|Games
+903|Tools
+904|Light map
+905|Dark map

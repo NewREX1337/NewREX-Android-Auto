@@ -210,7 +210,6 @@
 211|Nouvelle version : {0}
 212|Nouveautés :\n{0}\n\n
 213|Ta version : {0}
-214|Télécharger
 215|Durée de stationnement
 216|Ton stationnement expire dans {0} minutes
 217|Ton stationnement a expiré
@@ -304,7 +303,6 @@
 305|Vitesse, trajet, entretien
 306|Par heure et par jour
 307|Commande vocale
-308|\"Ouvre TRT 1\", \"météo\", \"réglages\"
 309|Internet
 310|Réglages
 311|Thème, son, conduite
@@ -358,8 +356,6 @@
 360|Le bouton arc-en-ciel te permet de choisir n'importe quelle couleur.
 361|Accueil plein écran
 362|Sur l'accueil, la barre du haut et le mini-lecteur sont masqués et les cartes grandissent. Sur les autres pages, la barre reste visible pour le bouton retour.
-363|Ordre des cartes de l'accueil
-364|Ordre des quatre grandes cartes de l'accueil.
 365|Égaliseur 5 bandes. Fonctionne pour la radio, la TV et les podcasts.
 366|Régler
 367|Accueil vocal
@@ -510,13 +506,11 @@
 529|À l'arrêt depuis : {0}
 530|Quand la voiture s'éteint, ta position est enregistrée ; ouvre-la sur la carte depuis \"Où est ma voiture ?\" sur le téléphone.
 531| — ouvre-la sur la carte depuis le téléphone et règle un rappel de stationnement.
-532|J'écoute… ex. \"Ouvre TRT 1\", \"météo\", \"cherche Tarkan sur YouTube\", \"ouvre Spotify\"
 533|Il est {0}
 534|Règle le volume avec le bouton de la voiture
 535|Recherche : {0}
 536|Ouverture de {0}
 537|Chercher des podcasts : {0}
-538|Pas compris : \"{0}\". Dis \"aide\" pour des exemples.
 540|Actualisation de la météo…
 541|Chargement de la météo…
 542|Par heure
@@ -586,7 +580,6 @@
 606|🛢️ Vidange en retard de {0} km !
 607|🛢️ Vidange dans {0} km
 608|🌧️ Pluie attendue dans les prochaines heures ({0} %). Roule prudemment !
-609|Impossible d'écrire en roulant. Réessaie à l'arrêt.
 610|En route
 611|TV en direct • touche pour l'image
 612|Tu conduis
@@ -607,8 +600,6 @@
 627|Fermer
 628|📱 Téléphone
 629|espace
-630|Exemples : \"Ouvre TRT 1\", \"Kral FM\", \"météo\", \"réglages\", \"égaliseur\", \"cherche Tarkan sur YouTube\", \"ouvre Spotify\", \"suivant\", \"pause\", \"quelle heure est-il\", \"accueil\".
-631|L'application touchée s'ouvre directement sur cet écran.
 632|{0} ouvert sur l'écran de la voiture. ⌂ pour revenir à NewREX
 633|Autorisation Shizuku demandée sur ton téléphone ; si tu l'acceptes, les applis s'ouvrent sans recopie d'écran.
 636|L'autorisation Shizuku n'a pas été accordée.
@@ -800,3 +791,70 @@
 836|Pour ouvrir les applis du téléphone dans la voiture, fais une fois la Configuration dans NewREX sur le téléphone.
 837|Tape ici le code à 6 chiffres affiché.
 838|Sois en Wi-Fi. Sur la page, entre dans « Débogage sans fil » et touche « Associer l'appareil avec un code ». La case de code NewREX apparaît seule en haut : tape les 6 chiffres et envoie. Une fois par téléphone.
+839|Afficher le journal OBD
+840|Pas encore de journal. Il se remplit quand l'adaptateur se connecte dans la voiture, contact mis.
+841|Journal OBD
+842|Partager
+843|Dis ce que tu veux
+844|J'écoute… Que veux-tu que je fasse ?
+845|J'ai compris « {0} » mais je ne sais pas quoi faire. Que veux-tu que je fasse ?
+846|Je n'ai pas compris. Que veux-tu que je fasse ? Tu peux répéter ?
+847|Pas de clé
+848|Colle ta clé Gemini ici
+849|Assistant IA
+850|Facultatif. Quand tu touches le micro dans la voiture, toute question qui ne correspond pas aux commandes de NewREX (chaîne, météo…) est traitée par l'IA de Google, Gemini ; la réponse s'affiche et est lue à voix haute. Une clé Gemini gratuite suffit. La clé reste sur ce téléphone ; seule ta question est envoyée à Google.
+851|Obtenir une clé gratuite (2 minutes, sans carte bancaire) :\n1. Touche « Obtenir une clé gratuite » ci-dessous. Connecte-toi avec ton compte Google (Gmail suffit).\n2. Sur la page, touche « Create API key ». S'il demande un projet, choisis l'existant ou « Create project ».\n3. Touche l'icône copier à côté du long texte (commence par AIza).\n4. Reviens dans NewREX, appui long sur la case ci-dessous, « Coller », puis « Enregistrer et tester ».\nQuand c'est « Fonctionne », c'est prêt : touche le micro dans la voiture et pose ta question.
+852|Fonctionne ✓ Touche le micro dans la voiture et demande ce que tu veux.
+853|Clé incorrecte. As-tu tout copié ?
+854|L'IA de Google, Gemini, répond à tout ce que tu demandes au micro dans la voiture. Une clé gratuite est nécessaire ; la marche à suivre est dans la section « Assistant IA » de l'écran principal de NewREX.
+855|Copie la clé et colle-la dans la section « Assistant IA » de l'écran principal de NewREX.
+856|Je réfléchis…
+857|La clé IA ne fonctionne pas. Vérifie-la dans NewREX → Assistant IA sur le téléphone.
+858|Limite gratuite atteinte, réessaie un peu plus tard.
+859|Impossible de se connecter à Internet.
+860|Pas de réponse pour l'instant, réessaie.
+861|Modifier l'accueil
+862|Mets ce que tu veux dans les tuiles
+863|Appli du téléphone
+864|{0} s'est ouvert sur le téléphone ; lance la recopie pour le voir dans la voiture.
+865|Que mettre dans cette tuile ?
+866|Accueil mis à jour
+867|Revenir par défaut
+868|Touche la tuile à changer. Tu peux y mettre une section de NewREX ou une appli du téléphone (Spotify, WhatsApp…).
+869|Grande tuile {0}
+870|Tuile du bas {0}
+871|Changer
+872|Tuiles de l'accueil
+873|Mets ce que tu veux dans les tuiles de l'accueil : une section de NewREX ou une appli du téléphone (Spotify, WhatsApp…).
+874|Itinéraire Google Maps dans les cadrans
+875|Quand tu lances un itinéraire dans Google Maps, la prochaine direction, la distance et l'heure d'arrivée s'affichent aussi dans les cadrans de NewREX. Trouve NewREX dans la liste et autorise-le. NewREX ne lit que la notification de Google Maps et n'envoie rien.
+876|Mettre à jour
+877|Téléchargement… {0} %
+878|Téléchargement impossible ; ouverture de la page.
+879|NewREX {0} est sorti. Ouvre NewREX sur le téléphone et touche « Mettre à jour ».
+880|Photo de la tuile Voiture
+881|La voiture de « Ma voiture »
+882|Photo C-HR standard
+883|Position du bouton Tout
+884|Le bouton Tout reste toujours dans la rangée du bas ; tu peux seulement changer sa place.
+885|Position {0}
+886|tr/min
+887|Vitesse
+888|Plein écran
+889|Réduire
+890|Calcul de l’itinéraire…
+891|Cases de la rangée du bas
+892|Augmente pour ajouter des applis ; les cases rétrécissent.
+893|Rechercher une appli
+894|Effacer la recherche
+895|Utilisées récemment
+896|Musique et audio
+897|Vidéo et TV
+898|Cartes et route
+899|Messagerie et social
+900|Actualités et lecture
+901|Photos
+902|Jeux
+903|Outils
+904|Carte claire
+905|Carte sombre

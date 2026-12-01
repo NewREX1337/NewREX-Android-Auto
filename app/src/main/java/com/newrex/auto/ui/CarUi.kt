@@ -71,6 +71,8 @@ class CarUi(val ctx: Context, startOnApps: Boolean = false, private val onRebuil
     val root = FrameLayout(ctx)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val handler = Handler(Looper.getMainLooper())
+    /** Yapay zekâ asistanının cevap kartı (init'ten önce tanımlı olmalı). */
+    private var assistantCard: android.widget.TextView? = null
     private val stack = ArrayList<Page>()
 
     private val content = FrameLayout(ctx)
@@ -104,6 +106,8 @@ class CarUi(val ctx: Context, startOnApps: Boolean = false, private val onRebuil
     private var surfaceVisible = true
 
     val pageCount get() = stack.size
+    /** Ekranda görünen sayfa (ana ekran / uygulama sayfası ve açık sayfa); kaydırma noktası buna bağlıdır. */
+    val screenKey: Any get() = Pair(stack.lastOrNull(), pager.page)
 
     /** Uygulamalar (ya da altındaki Hakkında) sayfası mı açık, karşılama ekranı değil? */
     val onApps get() = pager.page >= 1
@@ -136,8 +140,9 @@ class CarUi(val ctx: Context, startOnApps: Boolean = false, private val onRebuil
 
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         // Özel arka plan fotoğrafı varsa sayfalar onun üstünde yarı saydam koyu bir katmanla durur (yazılar okunsun)
-        column.background = if (customBg) android.graphics.drawable.ColorDrawable(if (photoBg) 0xA6000000.toInt() else 0x73000000)
-            else StreakBackground(bg, Palette.accent, ctx.resources.displayMetrics.density)
+        // Dalga seçiliyken de sayfaların arkasında dalganın sabit resmi durur (hareketli dalga sadece saat ekranında;
+        // önceden sayfalarda sadece iki çapraz çizgi kalıyordu)
+        column.background = android.graphics.drawable.ColorDrawable(if (photoBg) 0xA6000000.toInt() else 0x73000000)
         column.addView(buildTopBar(), lp(MATCH, ctx.dp(68)))
         topLine = View(ctx).apply { setBackgroundColor(0x14FFFFFF) }
         column.addView(topLine, lp(MATCH, 1))
@@ -191,8 +196,47 @@ class CarUi(val ctx: Context, startOnApps: Boolean = false, private val onRebuil
             }, flp(MATCH, MATCH))
             wave.visibility = View.GONE
         }
+        if (!customBg) {
+            root.addView(android.widget.ImageView(ctx).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                val iv = this
+                val dm = ctx.resources.displayMetrics
+                val accent = Palette.accent
+                scope.launch {
+                    // Sabit dalga (İpek): ayarlardaki Dalga küçük resmiyle aynı görünüm
+                    val bmp = kotlinx.coroutines.withContext(Dispatchers.Default) { Backdrop.render(5, dm.widthPixels, dm.heightPixels, accent) }
+                    iv.setImageBitmap(bmp)
+                }
+            }, flp(MATCH, MATCH))
+        }
         root.addView(wave, flp(MATCH, MATCH))
         root.addView(pager, flp(MATCH, MATCH))
+        // Dinlerken ekran kenarlarında renkli ışık (her sayfanın üstünde, dokunuşu engellemez)
+        val glow = ListeningGlow(ctx)
+        root.addView(glow, flp(MATCH, MATCH))
+        // Dinlerken altta büyük, her ekranda okunur yazı (küçük bildirim yerine)
+        val listenLabel = ctx.label(t("Dinliyorum… Ne yapmamı istersin?"), 26f, bold = true, lines = 2).apply {
+            gravity = Gravity.CENTER
+            setPadding(ctx.dp(28), ctx.dp(14), ctx.dp(28), ctx.dp(14))
+            background = rounded(0xE6101218.toInt(), ctx.dpf(22), ctx.dp(2), Palette.withAlpha(Palette.accent, 0xCC))
+            visibility = View.GONE
+        }
+        root.addView(listenLabel, flp(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).margins(b = ctx.dp(36), l = ctx.dp(24), r = ctx.dp(24)))
+        assistantCard = ctx.label("", 22f, lines = 7).apply {
+            gravity = Gravity.CENTER
+            setPadding(ctx.dp(28), ctx.dp(16), ctx.dp(28), ctx.dp(16))
+            background = rounded(0xF0101218.toInt(), ctx.dpf(22), ctx.dp(2), Palette.withAlpha(Palette.accent, 0xCC))
+            visibility = View.GONE
+            setOnClickListener { hideAssistant(); com.newrex.auto.Speaker.stop() }
+        }
+        root.addView(assistantCard, flp(MATCH, WRAP, Gravity.BOTTOM).margins(b = ctx.dp(30), l = ctx.dp(60), r = ctx.dp(60)))
+        scope.launch {
+            com.newrex.auto.VoiceCommand.listening.collect {
+                glow.active = it; glow.bringToFront()
+                listenLabel.visibility = if (it) View.VISIBLE else View.GONE
+                listenLabel.bringToFront()
+            }
+        }
         if (startOnApps) { pager.goTo(1, animate = false); wave.mix = 1f }
         // Telefondan ya da ayarlardan tema değişince arayüz yeni renklerle kurulur
         scope.launch {
@@ -200,6 +244,8 @@ class CarUi(val ctx: Context, startOnApps: Boolean = false, private val onRebuil
         }
 
         scope.launch { DriveState.driving.collect { updateDriveChip(it) } }
+        // Yeni sürüm çıktıysa araç ekranında bir kez haber ver (kurulum telefonda tek dokunuş)
+        scope.launch { kotlinx.coroutines.delay(8_000); com.newrex.auto.Updates.carNotice(ctx)?.let { toast(it, long = true) } }
         scope.launch { com.newrex.auto.DirectApps.active.collect { showAppMode(it != null) } }
         scope.launch { com.newrex.auto.Saver.active.collect { wave.invalidate() } }
         scope.launch { DriveState.speedKmh.collect { checkSpeedLimit(it) } }
@@ -463,26 +509,53 @@ class CarUi(val ctx: Context, startOnApps: Boolean = false, private val onRebuil
 
     // ---- Klavye ve bildirim ----
 
+    private val hideAssistantRun = Runnable { hideAssistant() }
+
+    /** Yapay zekâ asistanının cevabı: altta büyük yazıyla (dokununca kapanır). [seconds] sonra kendiliğinden gider. */
+    fun showAssistant(text: String, seconds: Int = 0) {
+        val c = assistantCard ?: return
+        c.text = text
+        c.visibility = View.VISIBLE
+        c.bringToFront()
+        handler.removeCallbacks(hideAssistantRun)
+        val ms = if (seconds > 0) seconds * 1000L else (6_000L + text.length * 70L).coerceAtMost(40_000L)
+        handler.postDelayed(hideAssistantRun, ms)
+    }
+
+    fun hideAssistant() {
+        handler.removeCallbacks(hideAssistantRun)
+        assistantCard?.visibility = View.GONE
+    }
+
     fun showKeyboard(
         hint: String,
         initial: String = "",
         secret: Boolean = false,
         doneLabel: String = t("Ara"),
         allowEmpty: Boolean = false,
+        /** Yazdıkça öneri: (yazı, göster(satırlar, seçilince)) */
+        suggest: ((String, (List<Pair<String, String>>, (Int) -> Unit) -> Unit) -> Unit)? = null,
         onDone: (String) -> Unit,
     ) {
-        if (DriveState.driving.value) {
-            toast(t("Sürüş sırasında yazı yazılamaz. Lütfen park halindeyken deneyin."))
+        hideKeyboard()
+        // Park halindeyken Android Auto'nun kendi klavyesi: hızlı yazmaya izin veriyor (şifre hariç, o gizli kalmalı)
+        if (!secret && com.newrex.auto.NativeKeyboard.available()) {
+            com.newrex.auto.NativeKeyboard.open(com.newrex.auto.NativeKeyboard.Request(hint, initial, suggest) { text ->
+                val value = text.trim()
+                if (value.isNotEmpty() || allowEmpty) onDone(value)
+            })
             return
         }
-        hideKeyboard()
+        var kbRef: KeyboardView? = null
         val kb = KeyboardView(ctx, hint, initial, secret, doneLabel,
             onDone = { text ->
                 hideKeyboard()
                 val value = if (secret) text else text.trim()
                 if (value.isNotEmpty() || allowEmpty) onDone(value)
             },
-            onClose = { hideKeyboard() })
+            onClose = { hideKeyboard() },
+            onType = suggest?.let { s -> { q: String -> s(q) { rows, pick -> kbRef?.showSuggestions(rows, pick) } } })
+        kbRef = kb
         keyboard = kb
         root.addView(kb, flp(MATCH, MATCH))
         refreshPagerLock()
@@ -523,7 +596,7 @@ class CarUi(val ctx: Context, startOnApps: Boolean = false, private val onRebuil
         }
         topBar.addView(label(logo, 28f, bold = true))
         // Sesli komut her sayfada aynı yerde, sürücü tarafında (solda) ve küçük; dinlerken parlar
-        topBar.addView(micButton(this@CarUi, 38), lp(dp(38), dp(38)).margins(l = dp(14)))
+        topBar.addView(micButton(this@CarUi, 48), lp(dp(48), dp(48)).margins(l = dp(12)))
         titleView = label("", 19f, Palette.TEXT_DIM)
         topBar.addView(titleView, lp(0, WRAP, 1f).margins(l = dp(12)))
 
@@ -693,15 +766,27 @@ fun Page.parkGuard(): View = with(ctx) {
 }
 
 /** Her sayfada ve karşılama ekranında aynı görünen sesli komut düğmesi; dinlerken tema renginde parlar. */
-fun micButton(ui: CarUi, sizeDp: Int = 44, idleBg: Int = Palette.withAlpha(Palette.accent, 0x40)): FrameLayout = with(ui.ctx) {
-    val b = circleButton(R.drawable.ic_mic, sizeDp, bg = idleBg) { com.newrex.auto.pages.startVoice(ui) }
+fun micButton(ui: CarUi, sizeDp: Int = 44, idleBg: Int = Palette.withAlpha(Palette.accent, 0x66)): FrameLayout = with(ui.ctx) {
+    // Belirgin olsun: tema renginde dolgu, ince parlak halka, biraz büyük simge
+    val b = circleButton(R.drawable.ic_mic, sizeDp, bg = idleBg, iconDp = (sizeDp * 0.6f).toInt()) { com.newrex.auto.pages.startVoice(ui) }
     val r = dpf(sizeDp / 2f)
+    b.background = pressable(rounded(idleBg, r, dp(2), Palette.withAlpha(Palette.accent, 0xCC)), r)
     b.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         private var job: kotlinx.coroutines.Job? = null
         override fun onViewAttachedToWindow(v: View) {
             job = CoroutineScope(Dispatchers.Main).launch {
                 com.newrex.auto.VoiceCommand.listening.collect { on ->
-                    b.background = pressable(rounded(if (on) Palette.accent else idleBg, r), r)
+                    b.background = pressable(rounded(if (on) Palette.accent else idleBg, r, dp(2),
+                        if (on) android.graphics.Color.WHITE else Palette.withAlpha(Palette.accent, 0xCC)), r)
+                    // Dinlerken hafifçe nefes alır gibi büyüyüp küçülür: basıldığı her yerden belli olsun
+                    b.animate().cancel()
+                    if (on) {
+                        fun pulse(up: Boolean) {
+                            b.animate().scaleX(if (up) 1.15f else 1f).scaleY(if (up) 1.15f else 1f).setDuration(450)
+                                .withEndAction { if (com.newrex.auto.VoiceCommand.listening.value) pulse(!up) else { b.scaleX = 1f; b.scaleY = 1f } }.start()
+                        }
+                        pulse(true)
+                    } else { b.scaleX = 1f; b.scaleY = 1f }
                 }
             }
         }

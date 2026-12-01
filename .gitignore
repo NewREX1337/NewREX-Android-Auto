@@ -20,3 +20,6 @@ bugreport-*.zip
 
 # Kişisel 360° araç sistemi (ayrı gizli depoda: NewREX1337/myself)
 app/src/myself/
+
+# Kotlin derleme önbelleği
+.kotlin/

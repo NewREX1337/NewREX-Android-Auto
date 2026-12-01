@@ -27,7 +27,15 @@ object VoiceCommand {
 
     /** [onResult]: tanıyıcının olası metinleri (en olası önce, küçük harfli). */
     fun listen(context: Context, onError: ((String) -> Unit)? = null, onResult: (List<String>) -> Unit) {
-        if (listening.value) { stop(); return }
+        // Aynı dokunuş iki kez gelebiliyor (araç ekranındaki uygulama çubuğu): ikincisi dinlemeyi hemen kapatıyordu
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastCall < 900) { android.util.Log.i("NewREX", "Mikrofon: çift basış yok sayıldı"); return }
+        lastCall = now
+        // Önceki dinleme takılı kaldıysa (sonuç/hata hiç gelmedi) basış onu kapatıp hemen yenisini başlatır
+        val stuck = listening.value && android.os.SystemClock.uptimeMillis() - startedAt > 12_000
+        if (listening.value && !stuck) { stop(); return }
+        if (stuck) { android.util.Log.w("NewREX", "Ses tanıma takılı kalmıştı, yeniden başlatılıyor"); stop() }
+        startedAt = android.os.SystemClock.uptimeMillis()
         fun fail(msg: String) { lastError.value = msg; onError?.invoke(msg) }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             fail(t("Sesli komut için mikrofon izni gerekli. Telefonda NewREX'i açıp mikrofon izni ver."))
@@ -49,7 +57,7 @@ object VoiceCommand {
         lastError.value = null
 
         sr.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onReadyForSpeech(params: Bundle?) { ready = true }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -86,10 +94,25 @@ object VoiceCommand {
         }
         // Önce yumuşak "dinliyorum" sesi; mikrofon sesin ilk notasından sonra açılır (ses komuta karışmasın)
         Chime.play(rising = true)
-        handler.postDelayed({ if (recognizer === sr) runCatching { sr.startListening(intent) } }, 420)
+        ready = false
+        handler.postDelayed({
+            if (recognizer === sr) runCatching { sr.startListening(intent) }
+                .onFailure { android.util.Log.w("NewREX", "Ses tanıma başlatılamadı: ${it.message}"); release(sr); fail(t("Ses tanıma başlatılamadı, tekrar dene")) }
+        }, 260)
+        // Tanıyıcı 4 sn içinde mikrofonu açmadıysa (hizmet cevap vermedi) basış boşa gitmesin: kapatılıp söylenir
+        handler.postDelayed({
+            if (recognizer === sr && !ready) {
+                android.util.Log.w("NewREX", "Ses tanıma cevap vermedi")
+                runCatching { sr.cancel() }; release(sr)
+                fail(t("Ses tanıma cevap vermedi, tekrar bas"))
+            }
+        }, 4_420)
     }
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var ready = false
+    private var startedAt = 0L
+    private var lastCall = 0L
 
     fun stop() {
         val was = recognizer != null

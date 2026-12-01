@@ -39,7 +39,8 @@ import org.json.JSONTokener
 import java.net.URLEncoder
 
 /** YouTube ve genel web tarayıcısı. Sürüş sırasında görüntü gizlenir. */
-class WebPage(ui: CarUi, private val mode: Mode, private val overrideUrl: String? = null) : Page(ui) {
+class WebPage(ui: CarUi, private val mode: Mode, private val overrideUrl: String? = null,
+               val voiceTriggered: Boolean = false) : Page(ui) {
     enum class Mode(val title: String, val home: String) {
         YOUTUBE("YouTube", "https://m.youtube.com"),
         WEB("Web", "https://www.google.com"),
@@ -275,7 +276,7 @@ class WebPage(ui: CarUi, private val mode: Mode, private val overrideUrl: String
             if (mode != Mode.YOUTUBE) setPadding(dp(8), dp(4), dp(8), dp(4))
             addView(column, flp(MATCH, MATCH))
             addView(fullscreenBox, flp(MATCH, MATCH))
-            addView(parkGuard(), flp(MATCH, MATCH))
+            if (!voiceTriggered) addView(parkGuard(), flp(MATCH, MATCH))
         }
         pageRoot
     }

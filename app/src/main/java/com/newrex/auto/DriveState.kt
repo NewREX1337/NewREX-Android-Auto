@@ -47,6 +47,8 @@ object DriveState {
     /** Son GPS konumu; park yeri ve hava durumu için. */
     var lastLocation: Location? = null
         private set
+    /** Son GPS konumunun geldiği an (GPS yokken ağ konumuna geçmek için). */
+    @Volatile private var lastGpsAt = 0L
 
     /** Sadece test (debug) sürümünde adb ile sürüşü taklit etmek için. */
     var forced: Boolean? = null
@@ -142,7 +144,23 @@ object DriveState {
                     val secs = ((location.time - prev.time) / 1000f).coerceAtLeast(1f)
                     if (d >= 3f && (d <= 500f || d / secs < 70f)) tripMeters.value += d
                 }
-                if (prev == null || location.accuracy < 50f || location.accuracy <= prev.accuracy) lastLocation = location
+                // Daha kötü doğruluklu konum sadece aynı anda gelirse atlanır; 3 sn'den eskiyse her zaman yenisi alınır
+                // (önceden iyi bir konumdan sonra 50 m'den kötü konumlar hep atlanıyor, harita eski yerde takılıyordu)
+                if (prev == null || location.accuracy < 50f || location.accuracy <= prev.accuracy ||
+                    location.time - prev.time > 3000) lastLocation = location
+                lastGpsAt = android.os.SystemClock.elapsedRealtime()
+                update()
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+        // GPS 10 sn'dir konum vermiyorsa (kapalı alan, tünel) baz istasyonu/Wi-Fi konumu kullanılır (daha kaba ama güncel)
+        val netListener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (android.os.SystemClock.elapsedRealtime() - lastGpsAt < 10_000) return
+                lastLocation = location
                 update()
             }
             @Deprecated("Deprecated in Java")
@@ -152,7 +170,8 @@ object DriveState {
         }
         return try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
-            val cleanup: () -> Unit = { lm.removeUpdates(listener) }
+            runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 0f, netListener, Looper.getMainLooper()) }
+            val cleanup: () -> Unit = { lm.removeUpdates(listener); runCatching { lm.removeUpdates(netListener) } }
             cleanup
         } catch (_: Exception) {
             null
@@ -161,8 +180,19 @@ object DriveState {
 
     /** GPS dinlenmiyorsa telefonun bildiği son konum. */
     @SuppressLint("MissingPermission")
+    private var bestCache: Location? = null
+    private var bestCacheAt = 0L
+
     fun bestLocation(context: Context): Location? {
         lastLocation?.let { if (System.currentTimeMillis() - it.time < 10 * 60_000) return it }
+        // GPS yokken harita her saniye soruyordu: son bilinen konum 15 sn saklanır (pil ve işlemci boşa harcanmasın)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - bestCacheAt < 15_000) return bestCache ?: lastLocation
+        bestCacheAt = now
+        return bestLocationUncached(context).also { bestCache = it }
+    }
+
+    private fun bestLocationUncached(context: Context): Location? {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) return lastLocation

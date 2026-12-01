@@ -13,7 +13,11 @@ import java.util.concurrent.TimeUnit
  * saklanır ve sadece TomTom'a gönderilir. Anahtar yoksa ya da çalışmazsa ücretsiz rota kullanılır.
  */
 object TomTom {
-    class Route(val points: List<DoubleArray>, val meters: Double, val seconds: Double, val delaySeconds: Double)
+    /**
+     * [jams]: rotanın trafikte yavaşlayan bölümleri — (ilk nokta sırası, son nokta sırası, şiddet 1 hafif … 4 çok ağır/kapalı).
+     */
+    class Route(val points: List<DoubleArray>, val meters: Double, val seconds: Double, val delaySeconds: Double,
+        val jams: List<IntArray> = emptyList())
 
     const val SIGNUP_URL = "https://developer.tomtom.com/user/register"
 
@@ -27,15 +31,19 @@ object TomTom {
     val key: String get() = clean(Prefs.tomtomKey)
     val has: Boolean get() = key.length >= 20
 
-    /** Haritanın üstüne binen trafik katmanı (yeşil/sarı/kırmızı yollar). Yeni (Orbis) ya da eski sistem. */
+    /**
+     * Trafik verisi (çizgi olarak), sadece TomTom'un o an gecikme ölçtüğü yollar ("relative-delay"); trafik yoksa
+     * boş gelir. Her yolda serbest hıza göre oran ("traffic_level", 1 = akıcı). Ara sokaklar dahil, sadece gerçekten
+     * yoğun ve sıkışık olanlar boyanır. (Tüm yolları veren veri, bilgisi olmayan yolları da "duruyor" gösteriyordu.)
+     */
     fun trafficTiles(k: String = key) =
-        if (Prefs.tomtomOrbis) "https://api.tomtom.com/maps/orbis/traffic/flow/raster/tile/{z}/{x}/{y}?apiVersion=2&style=dark&key=$k"
-        else "https://api.tomtom.com/traffic/map/4/tile/flow/relative0-dark/{z}/{x}/{y}.png?key=$k&tileSize=256&thickness=10"
+        "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.pbf?key=$k"
 
-    private fun routeUrl(orbis: Boolean, a: Double, b: Double, c: Double, d: Double, k: String) = String.format(Locale.US,
+    /** [heading]: aracın gittiği yön (derece). Verilirse rota geri dönüş yerine ileriden yeni yol bulur. */
+    private fun routeUrl(orbis: Boolean, a: Double, b: Double, c: Double, d: Double, k: String, heading: Int? = null) = String.format(Locale.US,
         if (orbis) "https://api.tomtom.com/maps/orbis/routing/calculateRoute/%.6f,%.6f:%.6f,%.6f/json?apiVersion=2&traffic=live&routeType=fast&travelMode=car&key=%s"
         else "https://api.tomtom.com/routing/1/calculateRoute/%.6f,%.6f:%.6f,%.6f/json?traffic=true&routeType=fastest&travelMode=car&key=%s",
-        a, b, c, d, k)
+        a, b, c, d, k) + "&sectionType=traffic" + (heading?.let { "&vehicleHeading=$it" } ?: "")
 
     /**
      * Anahtar çalışıyor mu? Önce yeni (Orbis), olmazsa eski sistemle kısa bir rota denenir; çalışan hatırlanır.
@@ -54,9 +62,14 @@ object TomTom {
     }
 
     /** Trafiğe göre en hızlı rota. Hata/limit dolması durumunda null (çağıran ücretsiz rotaya düşer). */
-    fun route(fromLat: Double, fromLng: Double, toLat: Double, toLng: Double): Route? {
+    fun route(fromLat: Double, fromLng: Double, toLat: Double, toLng: Double, heading: Int? = null): Route? {
         if (!has) return null
-        val url = routeUrl(Prefs.tomtomOrbis, fromLat, fromLng, toLat, toLng, key)
+        // Yön bilgisiyle dene; servis kabul etmezse yönsüz
+        if (heading != null) route(fromLat, fromLng, toLat, toLng, routeUrl(Prefs.tomtomOrbis, fromLat, fromLng, toLat, toLng, key, heading))?.let { return it }
+        return route(fromLat, fromLng, toLat, toLng, routeUrl(Prefs.tomtomOrbis, fromLat, fromLng, toLat, toLng, key))
+    }
+
+    private fun route(fromLat: Double, fromLng: Double, toLat: Double, toLng: Double, url: String): Route? {
         return runCatching {
             http.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 if (!r.isSuccessful) return null
@@ -71,7 +84,21 @@ object TomTom {
                         pts += doubleArrayOf(p.getDouble("longitude"), p.getDouble("latitude"))
                     }
                 }
-                Route(pts, s.getDouble("lengthInMeters"), s.getDouble("travelTimeInSeconds"), s.optDouble("trafficDelayInSeconds", 0.0))
+                // Rotadaki trafik bölümleri (Google Maps'teki gibi rota çizgisinin o kısmı turuncu/kırmızı boyanır)
+                val jams = ArrayList<IntArray>()
+                o.optJSONArray("sections")?.let { secs ->
+                    for (i in 0 until secs.length()) {
+                        val sc = secs.getJSONObject(i)
+                        if (sc.optString("sectionType") != "TRAFFIC") continue
+                        // Küçük gecikmeler (ışık, kavşak) rotayı boyamasın: 30 sn altı hiç, "hafif" olanlar 90 sn altı gösterilmez
+                        val delay = sc.optInt("delayInSeconds", 0)
+                        val raw = sc.optInt("magnitudeOfDelay", 0)
+                        if (delay < 30 || (raw <= 1 && delay < 90)) continue
+                        val mag = (if (raw == 0) 1 else raw).coerceIn(1, 4)
+                        jams += intArrayOf(sc.optInt("startPointIndex"), sc.optInt("endPointIndex"), mag)
+                    }
+                }
+                Route(pts, s.getDouble("lengthInMeters"), s.getDouble("travelTimeInSeconds"), s.optDouble("trafficDelayInSeconds", 0.0), jams)
             }
         }.getOrNull()
     }

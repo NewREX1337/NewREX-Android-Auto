@@ -59,6 +59,7 @@ import kotlinx.coroutines.launch
 /** Telefonda açılan ekran: fotoğraflar, listeler, izinler ve yardım. Bölümler dokununca açılır. */
 class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var selfWatch: kotlinx.coroutines.Job? = null
     private lateinit var wave: WaveBackground
     private lateinit var logo: TextView
     private lateinit var themeSummary: TextView
@@ -282,12 +283,70 @@ class MainActivity : Activity() {
                 ttStatus.text = ""; ttSummary.text = t("Anahtar yok (trafiksiz)")
             }))
 
+        // Yapay zekâ asistanı: kullanıcının kendi ücretsiz Google Gemini anahtarı
+        fun aiState() = when {
+            com.newrex.auto.data.Claude.configured -> t("Açık (Claude)")
+            com.newrex.auto.data.Gemini.configured -> t("Açık (Gemini)")
+            else -> t("Anahtar yok")
+        }
+        val aiSummary = summary().apply { text = aiState() }
+        val aiField = EditText(this).apply {
+            setSingleLine()
+            setText(Prefs.claudeKey.ifBlank { Prefs.geminiKey })
+            hint = t("Claude ya da Gemini anahtarını buraya yapıştır")
+            setTextColor(Palette.TEXT)
+        }
+        val aiStatus = label("", 14f, Palette.TEXT_DIM, lines = 3)
+        col.addView(section(R.drawable.ic_mic, 0xFF8B5CF6.toInt(), t("Yapay zekâ asistanı"), aiSummary,
+            label(t("İsteğe bağlı. Arabada mikrofona bastığında NewREX'in bildiği komutlara (kanal aç, hava durumu vb.) uymayan her soruyu Google'ın yapay zekâsı Gemini cevaplar; cevap ekranda yazılır ve sesli okunur. Ör: yol, tarif, bilgi soruları. Ücretsiz Gemini anahtarı yeterli. Anahtar sadece bu telefonda saklanır; sadece sorduğun soru Google'a gider."),
+                13f, Palette.TEXT_DIM, lines = 8),
+            label(t("Ücretsiz anahtar nasıl alınır (2 dakika, kredi kartı gerekmez):\n1. Aşağıdaki “Ücretsiz anahtar al”a bas. Google hesabınla giriş yap (Gmail hesabın yeter).\n2. Açılan sayfada “Create API key” (API anahtarı oluştur) düğmesine bas. Proje sorarsa olanı seç ya da “Create project” de.\n3. Çıkan uzun yazının (AIza ile başlar) yanındaki kopyala simgesine bas.\n4. NewREX'e dön, aşağıdaki kutuya basılı tutup “Yapıştır” de, sonra “Kaydet ve dene”ye bas.\n“Çalışıyor” yazınca hazır: arabada mikrofona basıp istediğini sor."),
+                13f, Palette.TEXT, lines = 12),
+            button(t("Ücretsiz anahtar al")) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(com.newrex.auto.data.Gemini.KEY_URL))) }
+            },
+            label(t("Claude kullanmak istersen (ücretli, her soru birkaç kuruş): console.anthropic.com'da API anahtarı oluştur (sk-ant- ile başlar) ve aşağıdaki kutuya yapıştır. Claude anahtarı varsa asistan Claude'u kullanır."),
+                13f, Palette.TEXT_DIM, lines = 4),
+            button(t("Claude anahtarı al")) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(com.newrex.auto.data.Claude.KEY_URL))) }
+            },
+            aiField,
+            button(t("Kaydet ve dene")) {
+                val raw = aiField.text.toString()
+                val isClaude = com.newrex.auto.data.Claude.looksLike(raw)
+                val k = if (isClaude) com.newrex.auto.data.Claude.clean(raw) else com.newrex.auto.data.Gemini.clean(raw)
+                aiField.setText(k)
+                if (k.length < 20) { aiStatus.text = t("Anahtar çok kısa, tamamını kopyaladığından emin ol."); return@button }
+                aiStatus.text = t("Deneniyor…")
+                Thread {
+                    val ok = if (isClaude) com.newrex.auto.data.Claude.test(k) else com.newrex.auto.data.Gemini.test(k)
+                    runOnUiThread {
+                        when (ok) {
+                            true -> {
+                                if (isClaude) Prefs.claudeKey = k else Prefs.geminiKey = k
+                                aiStatus.text = t("Çalışıyor ✓ Arabada mikrofona basıp istediğini sorabilirsin.")
+                                aiSummary.text = aiState()
+                            }
+                            false -> aiStatus.text = t("Anahtar hatalı. Tamamını kopyaladığından emin ol.")
+                            null -> aiStatus.text = t("İnternete bağlanılamadı, tekrar dene.")
+                        }
+                    }
+                }.start()
+            },
+            aiStatus,
+            voicePicker(),
+            button(t("Kaldır")) {
+                Prefs.geminiKey = ""; Prefs.claudeKey = ""; aiField.setText("")
+                aiStatus.text = ""; aiSummary.text = aiState()
+            }))
+
         // OBD-II adaptörü (ELM327 Bluetooth)
         obdSummary = summary().apply { text = obdText() }
         col.addView(section(R.drawable.ic_car, 0xFFEF4444.toInt(), t("OBD-II adaptör"), obdSummary,
             label(t("Arabanın OBD soketine (genelde direksiyonun altında) takılan Bluetooth ELM327 adaptörüyle motor devri, motor sıcaklığı, akü voltajı, yakıt ve arıza kodları araç ekranındaki Araç sayfasında görünür. Önce adaptörü telefonun Bluetooth ayarlarından eşleştir (şifre genelde 1234 ya da 0000), sonra burada seç. Veriler telefonda kalır."),
                 13f, Palette.TEXT_DIM, lines = 8),
             button(t("Adaptör seç")) { pickObd() },
+            button(t("OBD kaydını göster")) { showObdLog() },
             button(t("Kaldır")) {
                 Prefs.obdMac = ""; Prefs.obdName = ""
                 com.newrex.auto.data.Obd.restart(this)
@@ -383,6 +442,8 @@ class MainActivity : Activity() {
         refreshPlaylists()
         refreshMirror()
         refreshSelf()
+        selfWatch?.cancel()
+        selfWatch = scope.launch { DirectApps.ownState.collect { refreshSelf() } }
         refreshPark()
         refreshMaintenance()
         // Yansıtma servisi onaydan hemen sonra başlıyor; durumu biraz sonra tekrar oku
@@ -775,7 +836,7 @@ class MainActivity : Activity() {
         val head = when {
             installer != "com.android.vending" ->
                 t("❌ Android Auto bu kurulumu tanımıyor. Aşağıdaki \"Arabada görünür yap\" düğmesine bas.")
-            initiating != null && initiating !in SelfInstall.INSTALLERS ->
+            initiating != null && initiating !in SelfInstall.INSTALLERS && initiating != "com.android.shell" ->
                 t("❌ Telefonun kendi yükleyicisi kullanılmış ({0}). Aşağıdaki \"Arabada görünür yap\" düğmesine bas.", initiating)
             CarEntry.effective(this) == CarEntry.PARKED && Prefs.lastParkedSession == 0L ->
                 t("⚠️ Park kapısı açık ama araçta henüz açılmadı. Android Auto → Geliştirici ayarları → \"Bilinmeyen kaynaklar\" ") +
@@ -793,6 +854,45 @@ class MainActivity : Activity() {
     }
 
     /** Basit seçim düğmeleri (ör. TV kalitesi). */
+    /** Asistanın sesi: telefonun sesi ya da Gemini'nin doğal sesleri; dokununca örnek okunur. */
+    private fun voicePicker(): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(label(t("Asistanın sesi"), 16f, Color.WHITE), lp(MATCH, WRAP).margins(t = dp(14)))
+        box.addView(label(t("Doğal sesler insan gibi konuşur (Gemini anahtarı gerekir, Claude kullansan da). Ses alınamazsa telefonun kendi sesi okur. Dokununca örnek dinlersin."),
+            13f, Palette.TEXT_DIM, lines = 4), lp(MATCH, WRAP).margins(t = dp(4), b = dp(8)))
+        val items = listOf("" to t("Telefonun sesi")) + com.newrex.auto.data.NaturalVoice.VOICES.map { it.id to it.label }
+        val cells = ArrayList<TextView>()
+        fun paint() {
+            cells.forEachIndexed { i, c ->
+                val sel = items[i].first == Prefs.aiVoice
+                c.background = rounded(if (sel) Palette.withAlpha(Palette.accent, 0x33) else 0x22FFFFFF, dpf(18),
+                    dp(if (sel) 2 else 1), if (sel) Palette.accent else 0x33FFFFFF)
+            }
+        }
+        items.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { (id, name) ->
+                row.addView(TextView(this).apply {
+                    text = name
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    textSize = 13f
+                    setOnClickListener {
+                        Prefs.aiVoice = id
+                        paint()
+                        if (id.isNotBlank() && Prefs.geminiKey.isBlank())
+                            android.widget.Toast.makeText(this@MainActivity, t("Doğal ses için önce Gemini anahtarını kaydet."), android.widget.Toast.LENGTH_LONG).show()
+                        Speaker.speak(this@MainActivity, t("Merhaba, ben NewREX. Yolculukta sana böyle eşlik edeceğim."), id)
+                    }
+                }.also { cells += it }, lp(0, dp(42), 1f).margins(r = dp(6), b = dp(6)))
+            }
+            if (pair.size == 1) row.addView(View(this), lp(0, dp(42), 1f).margins(r = dp(6)))
+            box.addView(row, lp(MATCH, WRAP))
+        }
+        paint()
+        return box
+    }
+
     private fun choiceButtons(names: List<String>, get: () -> Int, set: (Int) -> Unit, summary: TextView, note: String): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1119,6 +1219,18 @@ class MainActivity : Activity() {
     }
 
     private lateinit var obdSummary: TextView
+
+    /** Adaptörle son konuşmalar: araç veri vermiyorsa sebebi buradan anlaşılır (ekran görüntüsü alınabilir). */
+    private fun showObdLog() {
+        val text = com.newrex.auto.data.Obd.logText(this).ifBlank { t("Henüz kayıt yok. Arabada kontak açıkken adaptöre bağlanınca dolar.") }
+        AlertDialog.Builder(this).setTitle(t("OBD kaydı"))
+            .setMessage(text)
+            .setPositiveButton(t("Tamam"), null)
+            .setNeutralButton(t("Paylaş")) { _, _ ->
+                runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), t("Paylaş"))) }
+            }
+            .show()
+    }
 
     private fun obdText() = if (Prefs.obdMac.isBlank()) t("Seçilmedi") else Prefs.obdName.ifBlank { Prefs.obdMac }
 

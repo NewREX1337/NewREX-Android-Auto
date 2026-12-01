@@ -210,7 +210,6 @@
 211|Nieuwe versie: {0}
 212|Nieuw:\n{0}\n\n
 213|Jouw versie: {0}
-214|Downloaden
 215|Parkeertijd
 216|Je parkeertijd loopt af over {0} minuten
 217|Je parkeertijd is afgelopen
@@ -304,7 +303,6 @@
 305|Snelheid, rit, onderhoud
 306|Per uur en per dag
 307|Spraakopdracht
-308|\"Open TRT 1\", \"weer\", \"instellingen\"
 309|Internet
 310|Instellingen
 311|Thema, geluid, rijden
@@ -358,8 +356,6 @@
 360|Met de regenboogknop kies je elke kleur die je wilt.
 361|Volledig scherm startpagina
 362|Op de startpagina worden de bovenbalk en minispeler verborgen en worden de kaarten groter. Op andere pagina's blijft de balk zichtbaar voor de terugknop.
-363|Volgorde kaarten startpagina
-364|Volgorde van de vier grote kaarten op de startpagina.
 365|5-bands equalizer. Werkt bij radio, tv en podcasts.
 366|Aanpassen
 367|Gesproken begroeting
@@ -510,13 +506,11 @@
 529|Je staat stil sinds: {0}
 530|Als de auto uitgaat, wordt je locatie opgeslagen; open hem op de kaart via \"Waar staat mijn auto?\" op de telefoon.
 531| — open hem op de kaart via de telefoon en stel een parkeerherinnering in.
-532|Ik luister… bijv. \"Open TRT 1\", \"weer\", \"zoek Tarkan op YouTube\", \"open Spotify\"
 533|Het is {0}
 534|Regel het volume met de knop van de auto
 535|Zoeken: {0}
 536|{0} openen
 537|Podcasts zoeken: {0}
-538|Niet begrepen: \"{0}\". Zeg \"help\" voor voorbeelden.
 540|Weer vernieuwen…
 541|Weer laden…
 542|Per uur
@@ -586,7 +580,6 @@
 606|🛢️ Olieverversing {0} km te laat!
 607|🛢️ Nog {0} km tot olieverversing
 608|🌧️ In de komende uren wordt regen verwacht ({0}%). Rij voorzichtig!
-609|Tijdens het rijden kun je niet typen. Probeer het als je geparkeerd staat.
 610|Rijdend
 611|Live-tv • tik voor beeld
 612|Je rijdt
@@ -607,8 +600,6 @@
 627|Sluiten
 628|📱 Telefoon
 629|spatie
-630|Voorbeelden: \"Open TRT 1\", \"Kral FM\", \"weer\", \"instellingen\", \"equalizer\", \"zoek Tarkan op YouTube\", \"open Spotify\", \"volgende\", \"stop\", \"hoe laat is het\", \"startscherm\".
-631|De app die je aantikt opent direct op dit scherm.
 632|{0} geopend op het autoscherm. Tik op ⌂ om terug te gaan naar NewREX
 633|Shizuku-toestemming wordt gevraagd op je telefoon; als je toestaat, openen apps zonder schermspiegeling.
 636|Shizuku-toestemming is niet gegeven.
@@ -800,3 +791,70 @@
 836|Doe één keer de Instellen-stappen in NewREX op je telefoon om telefoonapps in de auto te openen.
 837|Typ hier de 6-cijferige code van het scherm.
 838|Zit op wifi. Ga op de pagina naar “Draadloze foutopsporing” en tik op “Apparaat koppelen met koppelingscode”. Bovenaan verschijnt vanzelf het codevak van NewREX: typ de 6 cijfers en verstuur. Eén keer per telefoon.
+839|OBD-logboek tonen
+840|Nog geen logboek. Het vult zich zodra de adapter in de auto verbindt met het contact aan.
+841|OBD-logboek
+842|Delen
+843|Zeg wat je wilt
+844|Ik luister… Wat wil je dat ik doe?
+845|Ik hoorde “{0}”, maar weet niet wat ik moet doen. Wat wil je dat ik doe?
+846|Dat verstond ik niet. Wat wil je dat ik doe? Kun je het herhalen?
+847|No key
+848|Paste your Gemini key here
+849|AI assistant
+850|Optional. When you tap the mic in the car, any question that doesn't match NewREX's own commands (open channel, weather etc.) is answered by Google's AI, Gemini; the answer is shown on screen and read aloud. E.g. route, recipe or general questions. A free Gemini key is enough. The key is stored only on this phone; only your question is sent to Google.
+851|How to get a free key (2 minutes, no credit card):\n1. Tap “Get a free key” below. Sign in with your Google account (your Gmail account is enough).\n2. On the page that opens, tap “Create API key”. If it asks for a project, pick the existing one or tap “Create project”.\n3. Tap the copy icon next to the long text (it starts with AIza).\n4. Come back to NewREX, long-press the box below, tap “Paste”, then tap “Save and test”.\nWhen it says “Working”, you're done: tap the mic in the car and ask anything.
+852|Working ✓ Tap the mic in the car and ask anything.
+853|The key is wrong. Make sure you copied all of it.
+854|Let Google's AI, Gemini, answer anything you ask the mic in the car. A free key is needed; how to get it is explained step by step in the “AI assistant” section on NewREX's main screen.
+855|Copy the key and paste it into the “AI assistant” section on NewREX's main screen.
+856|Thinking…
+857|The AI key isn't working. Check it in NewREX → AI assistant on your phone.
+858|The free usage limit is reached, try again a bit later.
+859|Couldn't connect to the internet.
+860|Couldn't get an answer right now, try again.
+861|Edit home screen
+862|Put anything in the tiles
+863|Phone app
+864|{0} opened on the phone; start mirroring to see it on the car screen.
+865|What should go in this tile?
+866|Home screen updated
+867|Back to default
+868|Tap the tile you want to change. You can put a NewREX section or an app from your phone (Spotify, WhatsApp…).
+869|Large tile {0}
+870|Bottom tile {0}
+871|Change
+872|Home screen tiles
+873|Put anything you like in the home screen tiles: a NewREX section or an app from your phone (Spotify, WhatsApp…).
+874|Google Maps directions on the gauges
+875|When you start directions in Google Maps, the next turn, distance and arrival time also show on NewREX's gauges. Find NewREX in the list that opens and allow it. NewREX only reads Google Maps' notification; it never looks at any other notification and sends nothing anywhere.
+876|Update
+877|Downloading… {0}%
+878|Couldn't download; opening the download page.
+879|NewREX {0} is out. Open NewREX on your phone and tap “Update”.
+880|Photo on the Car card
+881|The car from My car
+882|Stock C-HR photo
+883|Position of the All button
+884|The All button always stays in the bottom row; you can only change where it sits.
+885|Position {0}
+886|r/min
+887|Gear
+888|Full screen
+889|Exit full screen
+890|Calculating route…
+891|Boxes in the bottom row
+892|Increase to add more apps; the boxes shrink to fit.
+893|Search apps
+894|Clear search
+895|Recently used
+896|Music & audio
+897|Video & TV
+898|Maps & driving
+899|Messaging & social
+900|News & reading
+901|Photos
+902|Games
+903|Tools
+904|Light map
+905|Dark map

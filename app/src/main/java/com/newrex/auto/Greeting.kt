@@ -15,7 +15,7 @@ import java.time.LocalTime
 import java.util.Locale
 
 /**
- * Araca bağlanınca sesli karşılama: "Günaydın Berk, NewREX'e hoş geldin! İyi yolculuklar!"
+ * Araca bağlanınca sesli karşılama: "Günaydın, NewREX'e hoş geldin! İyi yolculuklar!"
  * Mikrofon izni gerektirmez; yalnızca TTS kullanır. Açılmadıysa hiçbir şey yapmaz.
  */
 object Greeting {
@@ -33,6 +33,8 @@ object Greeting {
 
         val text = buildText()
         val appContext = context.applicationContext
+        // Doğal ses seçiliyse karşılama da o sesle (olmazsa Speaker telefonun sesine döner)
+        if (com.newrex.auto.data.NaturalVoice.enabled) { Speaker.speak(appContext, text); return }
 
         if (tts != null && ready) {
             doSpeak(appContext, text)

@@ -151,7 +151,8 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
                 android.widget.LinearLayout.LayoutParams(px(48), px(48)))
             addView(c.circleBtn(R.drawable.ic_home, accent = true) { ui?.home() },
                 android.widget.LinearLayout.LayoutParams(px(48), px(48)).apply { leftMargin = px(10) })
-            addView(c.circleBtn(R.drawable.ic_mic) { ui?.let { com.newrex.auto.pages.startVoice(it) } },
+            // Ana menüdeki mikrofonla aynı: dinlerken tema renginde parlar ve atar
+            addView(ui?.let { com.newrex.auto.ui.micButton(it, 48) } ?: c.circleBtn(R.drawable.ic_mic) { ui?.let { com.newrex.auto.pages.startVoice(it) } },
                 android.widget.LinearLayout.LayoutParams(px(48), px(48)).apply { leftMargin = px(10) })
         }
         p.setContentView(bar)
@@ -199,8 +200,11 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
     init {
         ContextCompat.registerReceiver(carContext, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(this)
+        // Park halindeyken yazı girişi Android Auto'nun kendi (hızlı) klavyesiyle
+        NativeKeyboard.launcher = { r -> handler.post { screenManager.push(NativeInputScreen(carContext, r)) } }
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) {
+                NativeKeyboard.launcher = null
                 runCatching { carContext.unregisterReceiver(screenOff) }
                 teardown()
             }
@@ -229,26 +233,64 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
     private var carDisplay: android.view.Display? = null
     private var setupJob: kotlinx.coroutines.Job? = null
 
+    /** Android Auto'nun verdiği son yüzey; kapanıp kapanmadığı [surfaceWatch] ile kontrol edilir. */
+    private var lastSurface: android.view.Surface? = null
+    private val watchToken = Any()
+
+    /**
+     * Android Auto bazen (yan panel değişince, yeniden bağlanınca) yüzeyi kapatıp yenisini haber vermiyor; NewREX
+     * kapanmış yüzeye çizmeye devam ediyor ve ekran siyah kalıyordu. 2 sn'de bir bakılır: yüzey geçersizse yüzey
+     * dinleyicisi yeniden kaydedilir, Android Auto da geçerli yüzeyi yeniden verir. (Çok hafif: tek bir kontrol.)
+     */
+    private val surfaceWatch: Runnable = object : Runnable {
+        override fun run() {
+            val s = lastSurface
+            if (s != null && !s.isValid) {
+                Log.w(TAG, "Yüzey kapanmış, yenisi isteniyor")
+                lastSurface = null
+                runCatching {
+                    val am = carContext.getCarService(AppManager::class.java)
+                    am.setSurfaceCallback(null)
+                    am.setSurfaceCallback(this@SurfaceScreen)
+                }
+            }
+            handler.postAtTime(this, watchToken, SystemClock.uptimeMillis() + 2000)
+        }
+    }
+
+    private fun startSurfaceWatch() {
+        handler.removeCallbacksAndMessages(watchToken)
+        handler.postAtTime(surfaceWatch, watchToken, SystemClock.uptimeMillis() + 2000)
+    }
+
     override fun onSurfaceAvailable(container: SurfaceContainer) {
         val surface = container.surface ?: return
+        lastSurface = surface
         if (carDisplay != null && presentation != null) {
             // Geri görüş kamerası, telefon görüşmesi ya da başka bir uygulamadan dönüldü: arayüz silinmedi,
             // yeni yüzeye bağlayıp kalınan yerden (açık video, sayfa) devam ediyoruz
             val resized = container.width != width || container.height != height || container.dpi != dpi
+            // Yardımcının ekranı: yardımcı süreç bu arada kapanmışsa (telefonun belleği dolunca Android kapatabiliyor)
+            // yüzey ona verilemez ve ekran siyah kalırdı; o zaman ekran baştan kurulur
+            val helperOk = !DirectApps.shellDisplay || DirectApps.setDisplaySurface(surface)
+            if (helperOk) {
             width = container.width
             height = container.height
             dpi = container.dpi
             if (DirectApps.shellDisplay) {
                 if (resized) DirectApps.resizeDisplay(width, height, dpi)
-                DirectApps.setDisplaySurface(surface)
             } else virtualDisplay?.let { vd ->
                 if (resized) vd.resize(width, height, dpi)
                 vd.surface = surface
             }
             ui?.setSurfaceVisible(true)
             applyInsets()
+            redrawSoon()
             Log.i(TAG, "Yüzey geri geldi ${width}x$height")
+            startSurfaceWatch()
             return
+            }
+            Log.w(TAG, "Yardımcı ekranı kayıp, araç ekranı yeniden kuruluyor")
         }
         teardown()
         dpi = container.dpi
@@ -281,6 +323,7 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
 
     private fun showOn(display: android.view.Display) {
         carDisplay = display
+        startSurfaceWatch()
         DirectApps.displayId = display.displayId
         val p = Presentation(carContext, display, R.style.Theme_NewREX_Car)
         // Saydam olabilsin: telefon uygulaması açıkken NewREX'in arkasındaki uygulama görünür
@@ -323,15 +366,55 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
         applyInsets()
     }
 
+    private var areaAt = 0L
+
+    /**
+     * Android Auto yan paneli açıp kapatırken önce doğru alanı, birkaç milisaniye sonra da yan panele ait eski alanı
+     * gönderebiliyor; NewREX kendini yanlış yere çizip asıl alan siyah kalıyordu. Çok kısa arayla (80 ms) gelen
+     * iki farklı alandan büyük olanı NewREX'in asıl yeridir; küçük olan yok sayılır.
+     */
     override fun onVisibleAreaChanged(visibleArea: Rect) {
+        val now = SystemClock.uptimeMillis()
+        val prev = this.visibleArea
+        if (prev != null && prev != visibleArea && now - areaAt < 80 &&
+            visibleArea.width().toLong() * visibleArea.height() < prev.width().toLong() * prev.height()) {
+            Log.i(TAG, "Görünür alan yok sayıldı (eski bilgi): $visibleArea")
+            return
+        }
+        areaAt = now
         this.visibleArea = visibleArea
         applyInsets()
+        redrawSoon()
     }
 
-    override fun onStableAreaChanged(stableArea: Rect) {}
+    override fun onStableAreaChanged(stableArea: Rect) { Log.i(TAG, "Sabit alan $stableArea") }
+
+    private val redrawToken = Any()
+
+    /**
+     * Yan panel (Spotify/Haritalar) açılıp kapanınca bazı araçlarda yeni boyut çizilmeden eski kare ekranda kalıyor
+     * (sağ taraf siyah ya da donmuş). Tüm görünümleri yeniden ölçüp çizdiriyoruz; araç yüzeyi geç hazır olursa diye
+     * kısa aralıklarla iki kez daha. Sadece bu olaylarda çalışır, sürekli yük yok.
+     */
+    private fun redrawSoon() {
+        handler.removeCallbacksAndMessages(redrawToken)
+        val run = Runnable {
+            applyInsets()
+            val r = ui?.root ?: return@Runnable
+            fun walk(v: android.view.View) {
+                v.forceLayout(); v.invalidate()
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(r)
+            r.requestLayout()
+        }
+        for (d in longArrayOf(0L, 350L, 1200L)) handler.postAtTime(run, redrawToken, android.os.SystemClock.uptimeMillis() + d)
+    }
 
     /** Yüzey geçici olarak gitti (kamera, başka uygulama): arayüzü silme, sadece çizimi durdur. */
     override fun onSurfaceDestroyed(container: SurfaceContainer) {
+        lastSurface = null
+        Log.i(TAG, "Yüzey gitti")
         finishDrag()
         if (DirectApps.shellDisplay) DirectApps.setDisplaySurface(null) else virtualDisplay?.surface = null
         ui?.setSurfaceVisible(false)
@@ -373,7 +456,7 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
     override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) {
         if (scaleFactor != DOUBLE_TAP_ZOOM) {
             // İki parmakla büyütme/küçültme: haritadaysak haritaya
-            com.newrex.auto.ui.MapGestures.onScale?.invoke(scaleFactor)
+            com.newrex.auto.ui.MapGestures.onScale?.invoke(focusX, focusY, scaleFactor)
             return
         }
         // Android Auto sadece ilk dokunmanın yerini bildiriyor; ikinci dokunmanın nereye yapıldığını bilemeyiz.
@@ -385,7 +468,24 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
 
     private var pendingUp: Runnable? = null
 
+    /**
+     * Android Auto kaydırmanın nerede yapıldığını söylemiyor. Kaydırılabilen bir listeye dokunulduysa, birkaç saniye
+     * içindeki kaydırma o listeden başlar (ör. soldaki listeye dokunup kaydırınca liste kayar). Tuşa dokunmak ya da
+     * birkaç saniye beklemek bunu bitirir; kaydırma yine ekranın ortasından başlar.
+     */
+    private var anchorUntil = 0L
+    private var anchorX = -1f
+    private var anchorY = -1f
+    private var anchorScreen: Any? = null
+    private var dragFromX = 0f
+    private var dragFromY = 0f
+
     private fun tap(x: Float, y: Float) {
+        // Son dokunulan listeye kaydırma kapalı: ortadan kaydırma hep ortadaki içeriğe gitsin (yan listelerde tuş var)
+        if (ANCHOR_ENABLED && DirectApps.active.value == null && scrollableAt(x, y)) {
+            anchorX = x; anchorY = y; anchorScreen = ui?.screenKey
+            anchorUntil = SystemClock.uptimeMillis() + ANCHOR_MS
+        } else anchorX = -1f
         // Android Auto'nun ev tuşuna basılınca aynı dokunuş yüzeye de geliyor; bu dokunuş başlayan sayfa geçişini
         // yarıda kesip geri döndürüyordu. Ev tuşundan hemen sonraki dokunuş yok sayılır.
         if (SystemClock.uptimeMillis() - (ui?.lastHomeAt ?: 0L) < 600) return
@@ -406,11 +506,17 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
     }
 
     override fun onScroll(distanceX: Float, distanceY: Float) {
+        // Haritada çevirme modu açıksa kaydırma haritayı döndürür (Android Auto çevirme hareketini iletmiyor)
+        if (com.newrex.auto.ui.MapGestures.onScroll?.invoke(distanceX, distanceY) == true) return
         val now = SystemClock.uptimeMillis()
         if (dragStart == 0L) {
             dragStart = now
-            dragX = width / 2f
-            dragY = height / 2f
+            val anchored = anchorX >= 0 && now < anchorUntil && anchorScreen != null && anchorScreen == ui?.screenKey
+            // Aynı listeyi kaydırmaya devam ederken süre uzar
+            if (anchored) anchorUntil = now + ANCHOR_MS
+            dragX = if (anchored) anchorX else width / 2f
+            dragY = if (anchored) anchorY else height / 2f
+            dragFromX = dragX; dragFromY = dragY
             inject(MotionEvent.ACTION_DOWN, dragX, dragY, dragStart, now)
         }
         dragX -= distanceX
@@ -429,10 +535,27 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
         if (dragStart == 0L) return
         // Titrek bir dokunma da kaydırma olarak gelebiliyor; çok az hareket ettiyse ekranın ortasındaki
         // öğeye yanlışlıkla basılmasın diye dokunmayı iptal et
-        val moved = kotlin.math.hypot(dragX - width / 2f, dragY - height / 2f)
+        val moved = kotlin.math.hypot(dragX - dragFromX, dragY - dragFromY)
         val action = if (moved < carContext.resources.displayMetrics.density * 12) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP
         inject(action, dragX, dragY, dragStart, SystemClock.uptimeMillis())
         dragStart = 0L
+    }
+
+    /** Dokunulan nokta kaydırılabilen bir listenin (kanal listesi, ayarlar vb.) içinde mi? */
+    private fun scrollableAt(x: Float, y: Float): Boolean {
+        val root = presentation?.window?.decorView ?: return false
+        val loc = IntArray(2)
+        fun find(v: android.view.View): Boolean {
+            if (v.visibility != android.view.View.VISIBLE) return false
+            v.getLocationOnScreen(loc)
+            if (x < loc[0] || y < loc[1] || x >= loc[0] + v.width || y >= loc[1] + v.height) return false
+            val scrolls = (v is androidx.recyclerview.widget.RecyclerView || v is android.widget.ScrollView ||
+                v is android.widget.AbsListView) && (v.canScrollVertically(1) || v.canScrollVertically(-1))
+            if (scrolls) return true
+            if (v is android.view.ViewGroup) for (i in v.childCount - 1 downTo 0) if (find(v.getChildAt(i))) return true
+            return false
+        }
+        return runCatching { find(root) }.getOrDefault(false)
     }
 
     private fun inject(action: Int, x: Float, y: Float, downTime: Long, eventTime: Long) {
@@ -462,5 +585,8 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
         const val TAG = "NewREX"
         /** Android Auto çift dokunmada bu ölçek değerini gönderir. */
         const val DOUBLE_TAP_ZOOM = 2f
+        /** Listeye dokunduktan sonra kaydırmanın o listeye gittiği süre. */
+        const val ANCHOR_MS = 4_000L
+        const val ANCHOR_ENABLED = false
     }
 }

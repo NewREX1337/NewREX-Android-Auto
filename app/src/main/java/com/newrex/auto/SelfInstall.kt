@@ -43,6 +43,11 @@ object SelfInstall {
         val dir = File(activity.cacheDir, "self").apply { mkdirs() }
         val apk = File(dir, "NewREX.apk")
         File(activity.applicationInfo.sourceDir).copyTo(apk, overwrite = true)
+        return installFile(activity, apk, installer)
+    }
+
+    /** Verilen APK'yı (ör. indirilen yeni sürüm) [installer] ile kurar; arabada görünürlük korunur. */
+    fun installFile(activity: Activity, apk: File, installer: String): Boolean {
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", apk)
         @Suppress("DEPRECATION")
         val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)

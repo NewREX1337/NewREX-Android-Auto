@@ -122,7 +122,6 @@ class VehiclePage(ui: CarUi) : Page(ui) {
     private val obdValues = HashMap<String, TextView>()
     private var obdCodesBox: LinearLayout? = null
     private var obdCodes: List<String>? = null
-    private var obdClearArmed = false
 
     private fun obdPanel(): View = with(ctx) {
         obdValues.clear()
@@ -139,8 +138,13 @@ class VehiclePage(ui: CarUi) : Page(ui) {
                 obdStatus = null
                 return@apply
             }
-            obdStatus = label("", 15f, Palette.TEXT_DIM)
-            addView(obdStatus, lp(MATCH, WRAP).margins(b = dp(12)))
+            addView(LinearLayout(this@with).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                obdStatus = label("", 15f, Palette.TEXT_DIM)
+                addView(obdStatus, lp(0, WRAP, 1f))
+                addView(pill(t("Motor paneli  ›"), selected = true, heightDp = 40) { ui.push(ObdPage(ui)) }, lp(WRAP, dp(40)))
+            }, lp(MATCH, WRAP).margins(b = dp(12)))
             val tiles = listOf(
                 "rpm" to t("Motor devri"), "cool" to t("Motor sıcaklığı"), "volt" to t("Akü"),
                 "speed" to t("Hız"), "fuel" to t("Yakıt"), "load" to t("Motor yükü"),
@@ -166,9 +170,7 @@ class VehiclePage(ui: CarUi) : Page(ui) {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(label(t("Arıza kodları"), 17f, bold = true), lp(0, WRAP, 1f))
-                    addView(pill(t("Oku"), heightDp = 40) { readObdCodes() }, lp(WRAP, dp(40)).margins(r = dp(8)))
-                    addView(pill(if (obdClearArmed) t("Emin misin? Tekrar bas") else t("Sil"), heightDp = 40, selected = obdClearArmed) { clearObdCodes() },
-                        lp(WRAP, dp(40)))
+                    addView(pill(t("Oku"), heightDp = 40) { readObdCodes() }, lp(WRAP, dp(40)))
                 })
                 obdCodesBox = LinearLayout(this@with).apply { orientation = LinearLayout.VERTICAL }
                 addView(obdCodesBox, lp(MATCH, WRAP).margins(t = dp(8)))
@@ -205,7 +207,7 @@ class VehiclePage(ui: CarUi) : Page(ui) {
         box.removeAllViews()
         val codes = obdCodes
         val text = when {
-            codes == null -> t("Okumak için \"Oku\"ya bas. Silmek arıza lambasını söndürür ama sorunu çözmez.")
+            codes == null -> t("Okumak için \"Oku\"ya bas.")
             codes.isEmpty() -> t("Kayıtlı arıza kodu yok.")
             else -> codes.joinToString("   ") + "\n" + t("Kodların anlamını internette aratabilirsin (ör. \"{0} anlamı\").", codes.first())
         }
@@ -219,23 +221,6 @@ class VehiclePage(ui: CarUi) : Page(ui) {
         scope.launch {
             val r = com.newrex.auto.data.Obd.readCodes()
             if (r == null) ui.toast(t("Okunamadı, tekrar dene")) else { obdCodes = r; fillObdCodes() }
-        }
-    }
-
-    private fun clearObdCodes() {
-        if (com.newrex.auto.data.Obd.state.value != com.newrex.auto.data.Obd.State.CONNECTED) { ui.toast(t("Önce adaptör bağlanmalı")); return }
-        if (!obdClearArmed) {
-            obdClearArmed = true
-            fillSections()
-            scope.launch { delay(5_000); if (obdClearArmed) { obdClearArmed = false; fillSections() } }
-            return
-        }
-        obdClearArmed = false
-        scope.launch {
-            val ok = com.newrex.auto.data.Obd.clearCodes()
-            ui.toast(if (ok) t("Arıza kodları silindi") else t("Silinemedi. Kontak açık, motor kapalıyken tekrar dene."))
-            if (ok) obdCodes = emptyList()
-            fillSections()
         }
     }
 
@@ -273,16 +258,48 @@ class VehiclePage(ui: CarUi) : Page(ui) {
      */
     private fun dashboard(): View = with(ctx) {
         com.newrex.auto.data.CarFrames.load(applicationContext)
-        val cluster = com.newrex.auto.ui.ClusterView(this)
         val center = FrameLayout(this)
         var car: com.newrex.auto.ui.CarSpinView? = null
         var map: com.newrex.auto.ui.DashMap? = null
+        val cluster = com.newrex.auto.ui.ClusterView(this).apply { style = Prefs.gaugeStyle }
+        observe(com.newrex.auto.data.Obd.live) { cluster.rpm = it.rpm }
+        // OBD bağlıyken kadrana motor sıcaklığı, anlık tüketim ve hibrit akü / EV durumu
+        observe(com.newrex.auto.data.Obd.values) { v ->
+            val rpm = v["0C"]; val spd = v["0D"]
+            val temp = v["05"]
+            val lh = com.newrex.auto.data.Obd.fuelLh(v)
+            val cons = when {
+                rpm != null && rpm < 50f -> "EV"
+                lh != null && spd != null && spd >= 5f -> String.format(java.util.Locale.US, "%.1f L/100", lh * 100f / spd)
+                lh != null -> String.format(java.util.Locale.US, "%.1f L/sa", lh)
+                else -> ""
+            }
+            cluster.obdHot = temp != null && temp >= 110f
+            cluster.obdLine = arrayOf(
+                listOfNotNull(temp?.let { "${it.toInt()} °C" }, cons.takeIf { it.isNotBlank() }).joinToString("  ·  "),
+                v["5B"]?.let { t("Hibrit akü %{0}", it.toInt()) } ?: if (rpm != null && rpm < 50f) t("Motor kapalı") else "")
+        }
+        // Sol üst: gösterge görünümü (Klasik / Sport)
+        val styleBtn = FrameLayout(this)
+        fun refreshStyleBtn() {
+            styleBtn.removeAllViews()
+            styleBtn.addView(pill(if (Prefs.gaugeStyle == 1) "Sport" else t("Klasik"), com.newrex.auto.R.drawable.ic_speed, heightDp = 34) {
+                Prefs.gaugeStyle = if (Prefs.gaugeStyle == 1) 0 else 1
+                cluster.style = Prefs.gaugeStyle
+                map?.showControls = Prefs.gaugeStyle != 1
+                refreshStyleBtn()
+            })
+        }
+        refreshStyleBtn()
 
         fun showCenter() {
             center.removeAllViews()
             map?.destroy(); map = null; car = null
             if (Prefs.dashCenter == 1) {
-                map = com.newrex.auto.ui.DashMap(this).also { center.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+                map = com.newrex.auto.ui.DashMap(this).also {
+                    it.showControls = Prefs.gaugeStyle != 1
+                    center.addView(it, FrameLayout.LayoutParams(MATCH, MATCH))
+                }
             } else if (com.newrex.auto.data.CarImage.has(this)) {
                 center.addView(com.newrex.auto.ui.CarPhotoView(this), FrameLayout.LayoutParams(MATCH, MATCH))
             } else {
@@ -301,8 +318,11 @@ class VehiclePage(ui: CarUi) : Page(ui) {
         fun refreshTopRight() {
             garageBtn.removeAllViews()
             garageBtn.addView(if (Prefs.dashCenter == 1)
-                pill(t("Ara"), com.newrex.auto.R.drawable.ic_search, heightDp = 34) {
-                    ui.showKeyboard(t("Adres ya da yer ara")) { q -> ui.push(MapSearchPage(ui, q)) }
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(pill(t("Tam ekran"), com.newrex.auto.R.drawable.ic_fullscreen, heightDp = 34) { ui.push(FullMapPage(ui)) },
+                        lp(WRAP, dp(34)).margins(r = dp(8)))
+                    addView(pill(t("Ara"), com.newrex.auto.R.drawable.ic_search, heightDp = 34) { openMapSearch(ui) }, lp(WRAP, dp(34)))
                 }
             else pill(t("Aracım"), com.newrex.auto.R.drawable.ic_car, heightDp = 34) { ui.push(GaragePage(ui)) })
         }
@@ -359,6 +379,7 @@ class VehiclePage(ui: CarUi) : Page(ui) {
                     w?.place ?: "",
                     w?.let { (if (it.temp > 0) "+" else "") + "${it.temp}°C" } ?: "",
                 )
+                cluster.info = arrayOf("", "", items[0].first.takeIf { it != "—" } ?: "")
                 refreshSummary(tripKm, start, mins)
                 delay(3000)
             }
@@ -411,13 +432,20 @@ class VehiclePage(ui: CarUi) : Page(ui) {
                 toggle.layout((cw - tw) / 2, dp(6), (cw + tw) / 2, dp(6) + th)
                 val gw = garageBtn.measuredWidth; val gh = garageBtn.measuredHeight
                 garageBtn.layout(cw - gw - dp(8), dp(6), cw - dp(8), dp(6) + gh)
+                styleBtn.layout(dp(8), dp(6), dp(8) + styleBtn.measuredWidth, dp(6) + styleBtn.measuredHeight)
+                // Yol tarifi kartı: ortadaki alanın üstünde, ortalı
+                val nw = navCard.measuredWidth; val nh = navCard.measuredHeight
+                val ny = dp(6) + th + dp(6)
+                navCard.layout((cw - nw) / 2, ny, (cw + nw) / 2, ny + nh)
             }
 
             override fun onMeasure(ws: Int, hs: Int) {
                 super.onMeasure(ws, hs)
                 val un = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
                 toggle.measure(un, un)
+                navCard.measure(MeasureSpec.makeMeasureSpec((measuredWidth * 0.5f).toInt(), MeasureSpec.AT_MOST), un)
                 garageBtn.measure(un, MeasureSpec.makeMeasureSpec(dp(34), MeasureSpec.EXACTLY))
+                styleBtn.measure(un, MeasureSpec.makeMeasureSpec(dp(34), MeasureSpec.EXACTLY))
                 val w = measuredWidth - dp(44); val h = measuredHeight
                 val cr = cluster.centerRect(w, h)
                 center.measure(MeasureSpec.makeMeasureSpec(cr.width().toInt(), MeasureSpec.EXACTLY),
@@ -434,6 +462,44 @@ class VehiclePage(ui: CarUi) : Page(ui) {
             addView(cluster)
             addView(toggle)
             addView(garageBtn)
+            addView(styleBtn)
+            addView(navCard)
+        }
+    }
+
+    /** Google Maps'te yol tarifi açıkken: sıradaki dönüş oku, mesafe, sokak ve varış. */
+    private val navCard: LinearLayout by lazy {
+        with(ctx) {
+            val arrow = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+            val dist = label("", 26f, bold = true)
+            val instr = label("", 15f, lines = 2)
+            val eta = label("", 13f, Palette.TEXT_DIM)
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(10), dp(18), dp(10))
+                background = rounded(0xF0101218.toInt(), dpf(18), dp(2), Palette.withAlpha(Palette.accent, 0xCC))
+                addView(arrow, lp(dp(52), dp(52)).margins(r = dp(12)))
+                addView(LinearLayout(this@with).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(dist); addView(instr, lp(MATCH, WRAP)); addView(eta)
+                }, lp(WRAP, WRAP))
+                visibility = View.GONE
+                scope.launch {
+                    com.newrex.auto.NavListener.nav.collect { n ->
+                        visibility = if (n == null) View.GONE else View.VISIBLE
+                        if (n != null) {
+                            dist.text = n.distance
+                            instr.text = n.instruction
+                            eta.text = n.eta
+                            eta.visibility = if (n.eta.isBlank()) View.GONE else View.VISIBLE
+                            arrow.setImageBitmap(n.arrow)
+                            arrow.visibility = if (n.arrow == null) View.GONE else View.VISIBLE
+                        }
+                        requestLayout()
+                    }
+                }
+            }
         }
     }
 

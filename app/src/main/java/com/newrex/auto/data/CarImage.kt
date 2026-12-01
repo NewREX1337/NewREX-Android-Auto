@@ -18,12 +18,17 @@ import java.io.File
  * yerine görünür. Arka planı şeffaf PNG en güzel sonucu verir. Görsel küçültülüp (uzun kenar en fazla 1600 px)
  * uygulamanın kendi klasöründe saklanır; hiçbir yere gönderilmez.
  */
-object CarImage {
-    private const val MAX_SIDE = 1600
+object CarImage : ImageStore("car_custom.png")
+
+/** Ana sayfadaki Araç kartı için ayrı seçilen görsel (Aracım'dan bağımsız). */
+object HomeCarImage : ImageStore("home_car.png")
+
+open class ImageStore(private val fileName: String) {
+    private val MAX_SIDE = 1600
     val version = MutableStateFlow(0)
     @Volatile private var cached: Bitmap? = null
 
-    private fun file(context: Context) = File(context.filesDir, "car_custom.png")
+    private fun file(context: Context) = File(context.filesDir, fileName)
 
     fun has(context: Context) = file(context).exists()
 
@@ -87,7 +92,7 @@ object CarImage {
 
     suspend fun save(context: Context, bmp: Bitmap): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val tmp = File(context.filesDir, "car_custom.tmp")
+            val tmp = File(context.filesDir, "$fileName.tmp")
             tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             if (!tmp.renameTo(file(context))) return@runCatching false
             cached = null

@@ -210,7 +210,6 @@
 211|Yeni sürüm: {0}
 212|Yenilikler:\n{0}\n\n
 213|Şu an kullandığın: {0}
-214|İndir
 215|Otopark süresi
 216|Otopark süren {0} dakika sonra doluyor
 217|Otopark süren doldu
@@ -304,7 +303,6 @@
 305|Hız, yolculuk, bakım
 306|Saatlik ve günlük
 307|Sesli komut
-308|\"TRT 1 aç\", \"hava durumu\", \"ayarlar\"
 309|İnternet
 310|Ayarlar
 311|Tema, ses, sürüş
@@ -358,8 +356,6 @@
 360|Gökkuşağı düğmesiyle istediğin her rengi seçebilirsin.
 361|Tam ekran ana sayfa
 362|Ana ekranda üst bar ve mini oynatıcı gizlenir, kartlar büyür. Diğer sayfalarda geri tuşu için üst bar görünür kalır.
-363|Ana ekran kart sırası
-364|Ana ekrandaki dört büyük kartın sırası.
 365|5 bantlı ekolayzır. Radyo, TV ve podcast'te çalışır.
 366|Ayarla
 367|Sesli karşılama
@@ -510,13 +506,11 @@
 529|Şu an duruyorsun: {0}
 530|Araç kapanınca bulunduğun yer kaydedilir; telefondaki \"Arabam nerede?\" bölümünden haritada açarsın.
 531| — telefondan haritada açabilir, otopark süresi için hatırlatıcı kurabilirsin.
-532|Dinliyorum… Ör: \"TRT 1 aç\", \"hava durumu\", \"YouTube'da Tarkan ara\", \"Spotify'ı aç\"
 533|Saat {0}
 534|Sesi aracın düğmesinden ayarla
 535|Aranıyor: {0}
 536|{0} açılıyor
 537|Podcast'te ara: {0}
-538|Anlaşılamadı: \"{0}\". \"Yardım\" de, örnekleri göstereyim.
 540|Hava durumu yenileniyor…
 541|Hava durumu yükleniyor…
 542|Saatlik
@@ -586,7 +580,6 @@
 606|🛢️ Yağ değişimi {0} km gecikti!
 607|🛢️ Yağ değişimine {0} km kaldı
 608|🌧️ Önümüzdeki saatlerde yağmur bekleniyor (%{0}). Dikkatli sür!
-609|Sürüş sırasında yazı yazılamaz. Lütfen park halindeyken deneyin.
 610|Sürüşte
 611|Canlı TV • görüntü için dokun
 612|Sürüş halindesin
@@ -607,8 +600,6 @@
 627|Kapat
 628|📱 Telefon
 629|boşluk
-630|Örnekler: \"Show TV aç\", \"Kral FM\", \"hava durumu\", \"ayarlar\", \"ekolayzır\", \"YouTube'da Tarkan ara\", \"Spotify'ı aç\", \"sonraki\", \"durdur\", \"saat kaç\", \"ana sayfa\".
-631|Dokunduğun uygulama doğrudan bu ekranda açılır.
 632|{0} araç ekranında açıldı. NewREX'e dönmek için ⌂
 633|Telefonunda Shizuku izni soruluyor; izin verirsen uygulamalar yansıtmasız açılır.
 636|Shizuku izni verilmedi.
@@ -800,3 +791,70 @@
 836|Telefon uygulamalarını araçta açmak için telefonda NewREX → Kurulum adımlarını bir kez yap.
 837|Ekrandaki 6 haneli kodu buraya yaz.
 838|Wi-Fi'de ol. Açılan sayfada “Kablosuz hata ayıklama”ya gir ve “Eşleme kodu ile cihaz eşle”ye bas. Ekranın üstünde NewREX'in kod kutusu kendiliğinden çıkar: gördüğün 6 rakamı yazıp gönder. Telefon başına bir kez.
+839|OBD kaydını göster
+840|Henüz kayıt yok. Arabada kontak açıkken adaptöre bağlanınca dolar.
+841|OBD kaydı
+842|Paylaş
+843|Ne istediğini söyle
+844|Dinliyorum… Ne yapmamı istersin?
+845|“{0}” dediğini anladım ama ne yapacağımı bilemedim. Ne yapmamı istersin?
+846|Anlayamadım. Ne yapmamı istersin? Tekrar söyler misin?
+847|Anahtar yok
+848|Gemini anahtarını buraya yapıştır
+849|Yapay zekâ asistanı
+850|İsteğe bağlı. Arabada mikrofona bastığında NewREX'in bildiği komutlara (kanal aç, hava durumu vb.) uymayan her soruyu Google'ın yapay zekâsı Gemini cevaplar; cevap ekranda yazılır ve sesli okunur. Ör: yol, tarif, bilgi soruları. Ücretsiz Gemini anahtarı yeterli. Anahtar sadece bu telefonda saklanır; sadece sorduğun soru Google'a gider.
+851|Ücretsiz anahtar nasıl alınır (2 dakika, kredi kartı gerekmez):\n1. Aşağıdaki “Ücretsiz anahtar al”a bas. Google hesabınla giriş yap (Gmail hesabın yeter).\n2. Açılan sayfada “Create API key” (API anahtarı oluştur) düğmesine bas. Proje sorarsa olanı seç ya da “Create project” de.\n3. Çıkan uzun yazının (AIza ile başlar) yanındaki kopyala simgesine bas.\n4. NewREX'e dön, aşağıdaki kutuya basılı tutup “Yapıştır” de, sonra “Kaydet ve dene”ye bas.\n“Çalışıyor” yazınca hazır: arabada mikrofona basıp istediğini sor.
+852|Çalışıyor ✓ Arabada mikrofona basıp istediğini sorabilirsin.
+853|Anahtar hatalı. Tamamını kopyaladığından emin ol.
+854|Arabada mikrofona sorduğun her şeyi Google'ın yapay zekâsı Gemini cevaplasın. Ücretsiz anahtar gerekir; nasıl alınacağı NewREX ana ekranındaki “Yapay zekâ asistanı” bölümünde adım adım yazıyor.
+855|Anahtarı kopyalayıp NewREX ana ekranındaki “Yapay zekâ asistanı” bölümüne yapıştır.
+856|Düşünüyorum…
+857|Yapay zekâ anahtarı çalışmıyor. Telefonda NewREX → Yapay zekâ asistanı bölümünden kontrol et.
+858|Ücretsiz kullanım sınırı doldu, biraz sonra tekrar dene.
+859|İnternete bağlanılamadı.
+860|Şu an cevap alınamadı, tekrar dene.
+861|Ana sayfayı düzenle
+862|Kutulara istediğini koy
+863|Telefon uygulaması
+864|{0} telefonda açıldı; araç ekranında görmek için yansıtmayı başlat.
+865|Bu kutuya ne koyalım?
+866|Ana sayfa güncellendi
+867|Varsayılana dön
+868|Değiştirmek istediğin kutuya bas. NewREX'in bir bölümünü ya da telefondaki bir uygulamayı (Spotify, WhatsApp…) koyabilirsin.
+869|Büyük kutu {0}
+870|Alt kutu {0}
+871|Değiştir
+872|Ana sayfa kutuları
+873|Ana sayfadaki kutulara istediğini koy: NewREX'in bir bölümü ya da telefondaki bir uygulama (Spotify, WhatsApp…).
+874|Google Maps yol tarifi göstergede
+875|Google Maps'te yol tarifi başlatınca sıradaki dönüş, mesafe ve varış süresi NewREX göstergesinde de görünür. Açılan listede NewREX'i bulup izin ver. NewREX sadece Google Maps'in bildirimini okur; başka hiçbir bildirime bakmaz, hiçbir yere göndermez.
+876|Güncelle
+877|İndiriliyor… %{0}
+878|İndirilemedi; indirme sayfası açılıyor.
+879|NewREX {0} çıktı. Telefonda NewREX'i açıp “Güncelle”ye bas.
+880|Araç kartındaki fotoğraf
+881|Aracım'daki araç
+882|Hazır C-HR fotoğrafı
+883|Tümü düğmesinin yeri
+884|Tümü düğmesi alt sırada her zaman durur; sadece yerini değiştirebilirsin.
+885|{0}. sıra
+886|dev/dk
+887|Vites
+888|Tam ekran
+889|Küçült
+890|Rota hesaplanıyor…
+891|Alt sıradaki kutu sayısı
+892|Daha çok uygulama koymak için artır; kutular sığacak şekilde küçülür.
+893|Uygulama ara
+894|Aramayı temizle
+895|Son kullanılanlar
+896|Müzik ve ses
+897|Video ve TV
+898|Harita ve yol
+899|Mesajlaşma ve sosyal
+900|Haberler ve okuma
+901|Fotoğraf
+902|Oyunlar
+903|Araçlar
+904|Açık harita
+905|Koyu harita

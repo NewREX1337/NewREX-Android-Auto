@@ -59,6 +59,37 @@ object PlayerHub {
     private val dead = HashSet<String>()
     private val reconnect = Runnable { reload() }
 
+    /** Aynı kanalın yedekleri (ör. "ATV HD", "ATV FHD"): açılmayan yayında sırayla denenir. */
+    private var backups: List<MediaEntry> = emptyList()
+
+    /** TV kanalı 10 sn içinde görüntü vermezse yedeğe geçilir (bozuk yayın dakikalarca bekletiyordu). */
+    private val slowStart = Runnable { if (!playedOk) useBackup() }
+
+    /** Kanalı benzer adlı yedekleriyle başlatır. */
+    fun playWithBackups(list: List<MediaEntry>, startIndex: Int, alts: List<MediaEntry>) {
+        play(list, startIndex)
+        backups = alts.filter { it.url != now.value?.url }.distinctBy { it.url }.take(5)
+    }
+
+    private fun useBackup(): Boolean {
+        val cur = now.value ?: return false
+        if (cur.kind != Kind.TV) return false
+        val alt = backups.firstOrNull() ?: return false
+        backups = backups.drop(1)
+        handler.removeCallbacks(reconnect)
+        retries = 0
+        playedOk = false
+        if (index in queue.indices && queue[index].key == cur.key) queue = queue.toMutableList().also { it[index] = alt }
+        now.value = alt
+        error.value = null
+        buffering.value = true
+        appContext?.let { android.widget.Toast.makeText(it, t("{0} açılmadı, {1} deneniyor", cur.title, alt.title), android.widget.Toast.LENGTH_SHORT).show() }
+        reload()
+        handler.removeCallbacks(slowStart)
+        handler.postDelayed(slowStart, 10_000)
+        return true
+    }
+
     /** 30 sn sorunsuz çalan yayında yeniden bağlanma hakkı yenilenir. */
     private val stable = Runnable { retries = 0 }
 
@@ -128,7 +159,7 @@ object PlayerHub {
 
             override fun onPlaybackStateChanged(state: Int) {
                 buffering.value = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_READY) { error.value = null; playedOk = true; handler.postDelayed(stable, 30_000) }
+                if (state == Player.STATE_READY) { error.value = null; playedOk = true; handler.removeCallbacks(slowStart); handler.postDelayed(stable, 30_000) }
                 else handler.removeCallbacks(stable)
                 if (state == Player.STATE_ENDED) {
                     val e = now.value
@@ -152,6 +183,8 @@ object PlayerHub {
                     e.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
                     e.errorCode >= PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
                 if (cur?.kind == Kind.RADIO && gone && heal(cur)) return
+                // Hiç açılamamış TV kanalında aynı adrese tekrar tekrar bağlanmak yerine yedeğe geçilir
+                if (cur?.kind == Kind.TV && !playedOk && useBackup()) return
                 if (cur != null && cur.kind != Kind.PODCAST && retry()) return
                 // İnternet yokken yedek yayın aramak boşuna
                 val offline = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
@@ -336,6 +369,7 @@ object PlayerHub {
     }
 
     private fun cancelRecovery() {
+        handler.removeCallbacks(slowStart)
         handler.removeCallbacks(reconnect)
         handler.removeCallbacks(stable)
         healJob?.cancel()
@@ -373,6 +407,9 @@ object PlayerHub {
         cancelRecovery()
         dead.clear()
         playedOk = false
+        backups = emptyList()
+        handler.removeCallbacks(slowStart)
+        if (queue[index].kind == Kind.TV) handler.postDelayed(slowStart, 10_000)
         now.value?.takeIf { it.kind == Kind.PODCAST }?.let { e -> exo?.let { Prefs.savePosition(e.url, it.currentPosition) } }
         val e = queue[index]
         now.value = e
