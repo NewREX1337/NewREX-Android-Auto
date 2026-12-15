@@ -89,7 +89,7 @@ class VehiclePage(ui: CarUi) : Page(ui) {
         scope.launch { while (true) { delay(10_000); refreshDriving() } }
         FrameLayout(this).apply {
             addView(pager, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(dots, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.BOTTOM).margins(r = dp(10), b = dp(8)))
+            addView(dots, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END or Gravity.BOTTOM).margins(r = dp(10), b = dp(2)))
         }
     }
 
@@ -99,12 +99,12 @@ class VehiclePage(ui: CarUi) : Page(ui) {
         val names = listOf(t("Gösterge")) + sections.map { it.second }
         names.forEachIndexed { i, name ->
             if (i == current) return@forEachIndexed
-            dots.addView(label(name + if (i > current) "  ›" else "", 12f, Palette.TEXT_DIM).apply {
+            dots.addView(label(name + if (i > current) "  ›" else "", 19f, Palette.TEXT_DIM).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(12), 0, dp(12), 0)
-                background = rounded(0x99101218.toInt(), dpf(13), 1, 0x26FFFFFF)
+                setPadding(dp(22), 0, dp(22), 0)
+                background = rounded(0x99101218.toInt(), dpf(21), 1, 0x26FFFFFF)
                 setOnClickListener { pager.goTo(i) }
-            }, lp(WRAP, dp(26)).margins(l = dp(6)))
+            }, lp(WRAP, dp(42)).margins(l = dp(10)))
         }
     }
 
@@ -320,11 +320,11 @@ class VehiclePage(ui: CarUi) : Page(ui) {
             garageBtn.addView(if (Prefs.dashCenter == 1)
                 LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    addView(pill(t("Tam ekran"), com.newrex.auto.R.drawable.ic_fullscreen, heightDp = 34) { ui.push(FullMapPage(ui)) },
-                        lp(WRAP, dp(34)).margins(r = dp(8)))
-                    addView(pill(t("Ara"), com.newrex.auto.R.drawable.ic_search, heightDp = 34) { openMapSearch(ui) }, lp(WRAP, dp(34)))
+                    addView(pill(t("Tam ekran"), com.newrex.auto.R.drawable.ic_fullscreen, heightDp = 50, textSp = 21f) { ui.push(FullMapPage(ui)) },
+                        lp(WRAP, dp(50)).margins(r = dp(10)))
+                    addView(pill(t("Ara"), com.newrex.auto.R.drawable.ic_search, heightDp = 50, textSp = 21f) { openMapSearch(ui) }, lp(WRAP, dp(50)))
                 }
-            else pill(t("Aracım"), com.newrex.auto.R.drawable.ic_car, heightDp = 34) { ui.push(GaragePage(ui)) })
+            else pill(t("Aracım"), com.newrex.auto.R.drawable.ic_car, heightDp = 50, textSp = 21f) { ui.push(GaragePage(ui)) })
         }
         refreshTopRight()
         // Araç / Harita seçimi
@@ -423,7 +423,7 @@ class VehiclePage(ui: CarUi) : Page(ui) {
 
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 val w = r - l; val h = b - t
-                val side = dp(44)   // sağdaki sayfa noktaları
+                val side = dp(50)   // sağdaki sayfa noktaları
                 val cw = w - side
                 cluster.layout(0, 0, cw, h)
                 val cr = cluster.centerRect(cw, h)
@@ -444,9 +444,9 @@ class VehiclePage(ui: CarUi) : Page(ui) {
                 val un = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
                 toggle.measure(un, un)
                 navCard.measure(MeasureSpec.makeMeasureSpec((measuredWidth * 0.5f).toInt(), MeasureSpec.AT_MOST), un)
-                garageBtn.measure(un, MeasureSpec.makeMeasureSpec(dp(34), MeasureSpec.EXACTLY))
+                garageBtn.measure(un, MeasureSpec.makeMeasureSpec(dp(50), MeasureSpec.EXACTLY))
                 styleBtn.measure(un, MeasureSpec.makeMeasureSpec(dp(34), MeasureSpec.EXACTLY))
-                val w = measuredWidth - dp(44); val h = measuredHeight
+                val w = measuredWidth - dp(50); val h = measuredHeight
                 val cr = cluster.centerRect(w, h)
                 center.measure(MeasureSpec.makeMeasureSpec(cr.width().toInt(), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(cr.height().toInt() - dp(8), MeasureSpec.EXACTLY))
@@ -738,7 +738,7 @@ class VehiclePage(ui: CarUi) : Page(ui) {
                     CarLog.speedSound = i
                     com.newrex.auto.SpeedAlert.play(ctx, i)
                 }
-            }, lp(WRAP, dp(44)).margins(r = dp(8)))
+            }, lp(WRAP, dp(50)).margins(r = dp(8)))
         }
         right.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(sounds) },
             lp(MATCH, WRAP).margins(t = dp(8)))

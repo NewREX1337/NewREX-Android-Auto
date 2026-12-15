@@ -143,25 +143,39 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
         val c = p.context
         val d = c.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
-        val bar = android.widget.LinearLayout(c).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            setPadding(px(6), px(6), px(6), px(6))
-            background = com.newrex.auto.ui.rounded(0xE6101218.toInt(), px(28).toFloat(), 1, 0x33FFFFFF)
-            addView(c.circleBtn(R.drawable.ic_back) { DirectApps.back() },
-                android.widget.LinearLayout.LayoutParams(px(48), px(48)))
-            addView(c.circleBtn(R.drawable.ic_home, accent = true) { ui?.home() },
-                android.widget.LinearLayout.LayoutParams(px(48), px(48)).apply { leftMargin = px(10) })
-            // Ana menüdeki mikrofonla aynı: dinlerken tema renginde parlar ve atar
-            addView(ui?.let { com.newrex.auto.ui.micButton(it, 48) } ?: c.circleBtn(R.drawable.ic_mic) { ui?.let { com.newrex.auto.pages.startVoice(it) } },
-                android.widget.LinearLayout.LayoutParams(px(48), px(48)).apply { leftMargin = px(10) })
+        // Telefon uygulamasının (Maps vb.) düğmelerini kapatmasın: normalde solda ince bir tutamak,
+        // dokununca düğmeler açılır ve 6 sn sonra yine kapanır
+        val buttons = ArrayList<android.view.View>()
+        lateinit var handle: android.view.View
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        fun expand(on: Boolean) {
+            buttons.forEach { it.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE }
+            handle.visibility = if (on) android.view.View.GONE else android.view.View.VISIBLE
+            h.removeCallbacksAndMessages(null)
+            if (on) h.postDelayed({ expand(false) }, 6_000)
         }
+        val bar = android.widget.LinearLayout(c).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(px(4), px(4), px(4), px(4))
+            background = com.newrex.auto.ui.rounded(0xB3101218.toInt(), px(24).toFloat(), 1, 0x33FFFFFF)
+            handle = c.circleBtn(R.drawable.ic_expand_more) { expand(true) }.also { it.rotation = -90f; it.alpha = 0.8f }
+            addView(handle, android.widget.LinearLayout.LayoutParams(px(36), px(36)))
+            addView(c.circleBtn(R.drawable.ic_back) { DirectApps.back() }.also { buttons += it },
+                android.widget.LinearLayout.LayoutParams(px(48), px(48)))
+            addView(c.circleBtn(R.drawable.ic_home, accent = true) { ui?.home() }.also { buttons += it },
+                android.widget.LinearLayout.LayoutParams(px(48), px(48)).apply { topMargin = px(10) })
+            // Ana menüdeki mikrofonla aynı: dinlerken tema renginde parlar ve atar
+            addView((ui?.let { com.newrex.auto.ui.micButton(it, 48) } ?: c.circleBtn(R.drawable.ic_mic) { ui?.let { com.newrex.auto.pages.startVoice(it) } }).also { buttons += it },
+                android.widget.LinearLayout.LayoutParams(px(48), px(48)).apply { topMargin = px(10) })
+        }
+        expand(false)
         p.setContentView(bar)
         p.window?.apply {
             setFormat(android.graphics.PixelFormat.TRANSLUCENT)
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
             setLayout(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
-            setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.START)
-            attributes = attributes.apply { x = px(12); y = px(12) }
+            setGravity(android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START)
+            attributes = attributes.apply { x = px(4); y = 0 }
             addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
             // Klavye odağını almasın: yoksa araç ekranındaki uygulamanın yazı kutusuna dokununca klavye açılmıyordu
             addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)

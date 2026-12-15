@@ -251,6 +251,16 @@ object Prefs {
         get() = sp.getString("obdMac", "") ?: ""
         set(v) { sp.edit().putString("obdMac", v).apply(); bump() }
     /** Okunan şasi numarası (her seferinde okunamayabiliyor; bir kez okununca saklanır, telefonda kalır). */
+    /** OBD'den en son okunan kilometre (araba her seferinde vermiyor). */
+    var obdOdo: Float
+        get() = sp.getFloat("obdOdo", 0f)
+        set(v) { sp.edit().putFloat("obdOdo", v).apply() }
+
+    /** Aracın desteklediği bütün veriler (bağlantıdan bağlantıya eksik gelebiliyor; birleştirilerek saklanır). */
+    var obdPids: String
+        get() = sp.getString("obdPids", "") ?: ""
+        set(v) { sp.edit().putString("obdPids", v).apply() }
+
     var obdVin: String
         get() = sp.getString("obdVin", "") ?: ""
         set(v) { sp.edit().putString("obdVin", v).apply() }

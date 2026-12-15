@@ -123,7 +123,7 @@ class ClusterView(context: Context) : View(context) {
         val t = System.nanoTime()
         val dt = if (lastNs == 0L) 0.016f else ((t - lastNs) / 1e9f).coerceIn(0f, 0.1f)
         lastNs = t
-        shown += (target - shown) * (1 - exp(-dt * 6f))
+        shown += (target - shown) * (1 - exp(-dt * 12f))
         rpmShown += (rpmTarget - rpmShown) * (1 - exp(-dt * 8f))
         if (abs(target - shown) > 0.05f || abs(rpmTarget - rpmShown) > 0.005f) postInvalidateOnAnimation()
         else { shown = target; rpmShown = rpmTarget; lastNs = 0L }

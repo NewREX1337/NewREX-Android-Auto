@@ -156,7 +156,11 @@ object Obd {
         return runCatching { f.readLines().takeLast(250).joinToString("\n") }.getOrDefault("")
     }
 
+    private var lastLogged = ""
     private fun logLine(s: String) {
+        // Araç yokken tekrar eden "bağlanamadı" satırları araçtaki asıl kaydı silmesin
+        if (s.startsWith("— bağlanamadı") && s == lastLogged) return
+        lastLogged = s
         val line = timeFmt.format(java.util.Date()) + "  " + s.replace('\r', ' ').replace('\n', ' ').trim().take(160)
         synchronized(pending) { pending += line }
         android.util.Log.i("NewREX-OBD", s.take(300))
@@ -217,6 +221,8 @@ object Obd {
     private suspend fun kotlinx.coroutines.CoroutineScope.loop() {
         var wait = 5_000L
         while (isActive) {
+            // Test uygulaması (Araç Veri Kâşifi) taramadayken adaptör ona bırakılır
+            if (System.currentTimeMillis() < pausedUntil) { state.value = State.OFF; delay(2_000); continue }
             state.value = State.CONNECTING
             val result = runCatching { connect() }
             if (result.isSuccess) {
@@ -238,6 +244,15 @@ object Obd {
             delay(wait)
             wait = (wait * 2).coerceAtMost(60_000L)
         }
+    }
+
+    @Volatile private var pausedUntil = 0L
+
+    /** Adaptörü belirtilen süre başka uygulamaya bırakır (0 = hemen geri al). */
+    fun pauseFor(ms: Long) {
+        pausedUntil = if (ms <= 0) 0L else System.currentTimeMillis() + ms
+        logLine(if (ms > 0) "— adaptör test uygulamasına bırakıldı (${ms / 60000} dk)" else "— adaptör geri alındı")
+        if (ms > 0) close()
     }
 
     private class NoEcu : IOException()
@@ -271,20 +286,24 @@ object Obd {
         // Desteklenen veriler: 4 bayt, en soldaki bit PID 01
         // Birden çok beyin (motor, hibrit sistemi) cevap verebilir: hepsinin söyledikleri birleştirilir
         val all = HashSet<Int>()
-        Regex("4100([0-9A-F]{8})").findAll(c0).forEach { m ->
-            val bits = m.groupValues[1].toLong(16)
-            (1..32).filterTo(all) { bits and (1L shl (32 - it)) != 0L }
-        }
+        fun addBits(base: Int, hex: String) { val bits = hex.toLong(16); (1..32).forEach { k -> if (bits and (1L shl (32 - k)) != 0L) all += base + k } }
+        Regex("4100([0-9A-F]{8})").findAll(c0).forEach { addBits(0, it.groupValues[1]) }
+        // İlk soru protokol ararken yavaş beyinlerin cevabı kaçabiliyor (bazen 17, bazen 54 veri): iki kez daha sorulur
+        var c0all = c0
+        repeat(2) { val r = clean(send("0100", 4_000)); c0all += r; Regex("4100([0-9A-F]{8})").findAll(r).forEach { addBits(0, it.groupValues[1]) } }
         // 0120, 0140 … : her blok bir sonrakini destekleyip desteklemediğini söyler
         var base = 0
         while (base < 0xC0 && (base + 0x20) in all) {
             base += 0x20
             val hb = "%02X".format(base)
-            val r = clean(send("01$hb", 4_000))
-            val ms = Regex("41${hb}([0-9A-F]{8})").findAll(r).toList()
+            var ms = emptyList<MatchResult>()
+            for (t in 1..2) { ms = Regex("41${hb}([0-9A-F]{8})").findAll(clean(send("01$hb", 4_000))).toList(); if (ms.isNotEmpty()) break }
             if (ms.isEmpty()) break
-            ms.forEach { m -> val bits = m.groupValues[1].toLong(16); (1..32).forEach { k -> if (bits and (1L shl (32 - k)) != 0L) all += base + k } }
+            ms.forEach { addBits(base, it.groupValues[1]) }
         }
+        // Önceki bağlantılarda görülenlerle birleştirilir: liste bağlantıdan bağlantıya küçülmez
+        Prefs.obdPids.split(',').mapNotNull { it.toIntOrNull(16) }.forEach { all += it }
+        if (all.isNotEmpty()) Prefs.obdPids = all.sorted().joinToString(",") { "%02X".format(it) }
         supported = all.takeIf { it.isNotEmpty() }
         supportedPids.value = all.map { "%02X".format(it) }.toSet()
         logLine("araç destekliyor: " + all.sorted().joinToString(" ") { "%02X".format(it) })
@@ -296,7 +315,7 @@ object Obd {
         broadcastPids.clear()
         // Birden çok beyin cevap veriyorsa (Toyota hibrit: 4 beyin) sorular doğrudan motor beynine sorulur:
         // tek ve hızlı cevap gelir, motor sıcaklığı gibi veriler kaçmaz. Motor beyni vermezse hepsine sorulur.
-        val ecus = Regex("4100[0-9A-F]{8}").findAll(c0).count()
+        val ecus = maxOf(Regex("4100[0-9A-F]{8}").findAll(c0).count(), Regex("4100[0-9A-F]{8}").findAll(c0all).count() / 3)
         if (isCan && ecus > 1) {
             send("ATSH7E0")
             val test = clean(send("0105")) + clean(send("010C"))
@@ -307,7 +326,11 @@ object Obd {
     }
 
     /** Sürekli sorulan değerlerin önceliği: gösterge ve tüketim için sık, kayıt bilgileri seyrek. */
-    private val FAST = setOf("11", "49", "10", "5E", "04", "62", "0E")
+    private val FAST = setOf("11", "10", "5E", "04", "62", "0E")
+
+    /** Gaz pedalı ham değeri boştayken %15-18 gösteriyor: boştaki ve en çok basılan değere göre %0-100'e çevrilir. */
+    private var pedalRest = Float.MAX_VALUE
+    private var pedalTop = 0f
     private val SLOW = setOf("21", "4D", "31", "4E", "30", "A6", "1F", "33", "46", "2F", "5B", "5C")
 
     private fun put(m: HashMap<String, Float>, d: Def, b: IntArray?) {
@@ -323,12 +346,30 @@ object Obd {
         var midIdx = 0
         val byPid = DEFS.associateBy { it.pid }
         fun want(p: String) = supported?.contains(p.toInt(16)) ?: true
+        // Kilometre: araba arada bir veriyor; bağlanınca birkaç kez sorulur, okunan son değer saklanır
+        Prefs.obdOdo.takeIf { it > 0 }?.let { values.value = values.value + ("A6" to it) }
+        if (want("A6")) for (t in 1..3) {
+            val b = pid("A6") ?: run { delay(150); null } ?: continue
+            byPid["A6"]?.let { d -> runCatching { d.f(b) }.getOrNull()?.takeIf { it > 0 }?.let { km ->
+                Prefs.obdOdo = km; CarLog.setOdometer(km); values.value = values.value + ("A6" to km) } }
+            break
+        }
         while (true) {
             var l = live.value
             val m = HashMap(values.value)
+            // Hız en önce ve tur ortasında bir daha okunur (gösterge gecikmesin)
             pid("0D")?.let { b ->
                 l = l.copy(speedKmh = b[0]); m["0D"] = b[0].toFloat()
                 DriveState.setObdSpeed(b[0] / 3.6f)
+            }
+            // Gaz pedalı: tek beyinden geliyorsa her turda; bütün beyinlere sormak gerekiyorsa (yavaş) iki turda bir
+            if (want("49") && (i % 2 == 0 || !(engineOnly && "49" in broadcastPids))) pid("49")?.let { b ->
+                val raw = b[0] * 100f / 255
+                m["49"] = raw
+                if (raw < pedalRest) pedalRest = raw
+                if (raw > pedalTop) pedalTop = raw
+                val span = maxOf(pedalTop - pedalRest, 55f)
+                m["PED"] = ((raw - pedalRest) / span * 100f).coerceIn(0f, 100f)
             }
             pid("0C")?.takeIf { it.size >= 2 }?.let { val r = (it[0] * 256 + it[1]) / 4; l = l.copy(rpm = r); m["0C"] = r.toFloat() }
             // Her turda bir sık, üç turda bir orta, on turda bir seyrek veri
@@ -342,9 +383,14 @@ object Obd {
                 val slow = SLOW.filter(::want)
                 if (slow.isNotEmpty()) { val p = slow.elementAt(slowIdx++ % slow.size); put(m, byPid.getValue(p), pid(p)) }
             }
+            if (i % 3 == 0 || i % 10 == 0) pid("0D")?.let { b ->
+                l = l.copy(speedKmh = b[0]); m["0D"] = b[0].toFloat()
+                DriveState.setObdSpeed(b[0] / 3.6f)
+            }
             m["05"]?.let { l = l.copy(coolantC = it.toInt()) }
             m["04"]?.let { l = l.copy(loadPct = it.toInt()) }
             m["2F"]?.let { l = l.copy(fuelPct = it.toInt()) }
+            m["A6"]?.takeIf { it > 0 && it != Prefs.obdOdo }?.let { Prefs.obdOdo = it; CarLog.setOdometer(it) }
             if (i % 10 == 0 && "RV" !in unsupported) {
                 val v = Regex("""(\d{1,2}\.\d)""").find(send("ATRV"))?.value?.toFloatOrNull()
                 if (v != null) { l = l.copy(volt = v); m["RV"] = v } else unsupported += "RV"
@@ -358,9 +404,23 @@ object Obd {
             if (alive) deadSince = 0L else if (deadSince == 0L) deadSince = System.currentTimeMillis()
             else if (System.currentTimeMillis() - deadSince > 20_000) throw IOException("araç cevap vermiyor")
             i++
-            delay(120)
+            delay(30)
         }
     }
+
+    /**
+     * Bütün beyinlere sorulunca her beyin kendi satırında cevap verir (başlıklı: "7E8 03 41 49 2E").
+     * Önce motor beyni (7E8), yoksa hibrit beyni (7EA), yoksa ilk cevap alınır; diğerlerinin baytları karışmaz
+     * (önceden ilk eşleşmenin arkasındaki bütün baytlar alınıyordu, gaz pedalı gibi veriler başka beyinden sabit geliyordu).
+     */
+    private fun pickEcu(r: String, p: String): String {
+        val lines = r.split('\r', '\n').map { clean(it) }.filter { "41$p" in it }
+        if (lines.size > 1 || (lines.isNotEmpty() && i40 % 40 == 0)) logLine("$p cevapları: " + lines.joinToString(" | "))
+        i40++
+        val best = lines.firstOrNull { it.startsWith("7E8") } ?: lines.firstOrNull { it.startsWith("7EA") } ?: lines.firstOrNull() ?: return r
+        return best.substring(best.indexOf("41$p"))
+    }
+    private var i40 = 0
 
     /** Mod 01 verisi: cevaptaki "41 <pid>" sonrasındaki baytlar; desteklenmiyorsa null. */
     private suspend fun pid(p: String): IntArray? {
@@ -370,14 +430,15 @@ object Obd {
         if (m >= 5 && m % 10 != 0) { misses[p] = m + 1; return null }
         // Motor beyninin vermediği ve bütün beyinlere sorunca gelen veri bundan sonra hep bütün beyinlere sorulur
         val wide = engineOnly && p in broadcastPids
-        if (wide) send("ATSH7DF")
+        if (wide) { send("ATSH7DF"); send("ATH1") }
         // Tek beyne soruluyorsa sona "1" eklenir: adaptör ilk cevapta durur, zaman aşımını beklemez (gecikme buradan geliyordu)
         var r = send(if (engineOnly && isCan && !wide) "01${p}1" else "01$p")
-        if (wide) send("ATSH7E0")
+        if (wide) { send("ATH0"); send("ATSH7E0"); r = pickEcu(r, p) }
         else if (engineOnly && "41$p" !in clean(r)) {
-            send("ATSH7DF")
+            send("ATSH7DF"); send("ATH1")
             r = send("01$p")
-            send("ATSH7E0")
+            send("ATH0"); send("ATSH7E0")
+            r = pickEcu(r, p)
             if ("41$p" in clean(r)) broadcastPids += p
         }
         val s = clean(r)

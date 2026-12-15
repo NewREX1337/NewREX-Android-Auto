@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.newrex.auto.R
 import com.newrex.auto.data.Obd
 import com.newrex.auto.t
 import com.newrex.auto.ui.CarUi
@@ -70,6 +71,7 @@ class ObdPage(ui: CarUi) : Page(ui) {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(tabs, lp(0, WRAP, 1f))
                 addView(status, lp(WRAP, WRAP).margins(l = dp(12)))
+                addView(pill(t("Yenile"), R.drawable.ic_refresh, heightDp = 40) { refreshData() }, lp(WRAP, dp(40)).margins(l = dp(12)))
             }, lp(MATCH, dp(48)))
             addView(body, lp(MATCH, 0, 1f).margins(t = dp(8)))
         }
@@ -84,6 +86,14 @@ class ObdPage(ui: CarUi) : Page(ui) {
         }
         scope.launch { Obd.supportedPids.collect { if (tab == Tab.ALL && it != shownPids) show() } }
         root
+    }
+
+    /** Bağlantıyı baştan kurar: desteklenen veriler, km ve değerler yeniden sorulur. */
+    private fun refreshData() {
+        codes = null; freeze = null; vin = null
+        Obd.stop()
+        Obd.start(ctx)
+        show()
     }
 
     private fun statusText(s: Obd.State, m: Pair<Boolean, Int>?): String = when (s) {
@@ -181,7 +191,7 @@ class ObdPage(ui: CarUi) : Page(ui) {
         stat["5B"]?.text = v["5B"]?.let { "%${fmt(it, 0)}" } ?: "—"
         stat["0F"]?.text = v["0F"]?.let { "${fmt(it, 0)}°C" } ?: "—"
         for ((k, pair) in bars) {
-            val x = v[k] ?: if (k == "49") v["11"] else null
+            val x = if (k == "49") v["PED"] ?: v["49"] ?: v["11"] else v[k]
             pair.first.set(x?.div(100f)); pair.second.text = x?.let { "%${fmt(it, 0)}" } ?: "—"
         }
         for ((p, tr) in allViews) {

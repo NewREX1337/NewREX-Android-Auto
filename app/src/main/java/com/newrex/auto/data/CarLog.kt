@@ -30,7 +30,7 @@ data class TripRecord(
 
     /** Kaza riski: 0 düşük, 1 orta, 2 yüksek (panik fren, ani hareket yoğunluğu, hız aşımı). */
     val risk: Int get() {
-        val per10 = (harshAccel + harshBrake) / (km / 10f).coerceAtLeast(1f)
+        val per10 = (harshAccel + harshBrake) / (km / 10f).coerceAtLeast(2f)
         val overShare = if (movingMinutes > 0 && overLimitMinutes > 0) overLimitMinutes.toFloat() / movingMinutes else 0f
         return when {
             panicBrake > 0 || per10 >= 3f || overShare >= 0.3f -> 2
@@ -211,8 +211,8 @@ object CarLog {
  * ani hızlanma / sert fren sayısı çıkarılır; bunlardan 100 üzerinden ekonomik sürüş puanı hesaplanır.
  */
 object TripStats {
-    private const val HARSH_ACCEL = 3.0f   // m/s² (~11 km/s her saniye)
-    private const val HARSH_BRAKE = -3.5f  // m/s²
+    private const val HARSH_ACCEL = 3.5f   // m/s² (~13 km/s her saniye)
+    private const val HARSH_BRAKE = -4.5f  // m/s² (normal fren ~2-3)
     /** Panik fren: aracın neredeyse en sert fren gücü (~0,6 g); kaza riskine işaret. */
     private const val PANIC_BRAKE = -6.0f
 
@@ -235,6 +235,9 @@ object TripStats {
         movingMs = 0; overLimitMs = 0; lastSpeed = -1f; lastTime = 0; lastHarsh = 0
     }
 
+    /** Hız kaynağı değişti: bir sonraki örnekle ivme hesaplanmaz. */
+    fun sourceChanged() { lastSpeed = -1f; lastTime = 0 }
+
     /** Hız örneği (m/s). */
     fun onSpeed(mps: Float, time: Long) {
         val kmh = mps * 3.6f
@@ -256,11 +259,11 @@ object TripStats {
         lastTime = time
     }
 
-    /** 100 üzerinden puan: her 10 km'deki ani hareket başına 8 puan düşer. */
+    /** 100 üzerinden puan: her 10 km'deki ani hareket başına 5 puan düşer. */
     fun score(km: Float): Int {
         val events = harshAccel.value + harshBrake.value
         if (events == 0) return 100
-        val per10 = events / (km / 10f).coerceAtLeast(1f)
-        return (100 - per10 * 8).roundToInt().coerceIn(0, 100)
+        val per10 = events / (km / 10f).coerceAtLeast(2f)
+        return (100 - per10 * 5).roundToInt().coerceIn(0, 100)
     }
 }

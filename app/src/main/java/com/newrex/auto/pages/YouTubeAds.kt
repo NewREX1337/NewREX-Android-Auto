@@ -74,6 +74,31 @@ object YouTubeAds {
                 video.playbackRate = 1;
             }
         }, 300);
+
+        // YouTube reklamsız oynatıcıyı arada bir kendiliğinden durduruyor: kullanıcı dokunmadan duran video
+        // devam ettirilir (kullanıcı durdurduysa dokunmayız). Dakikada en fazla 8 kez, döngüye girmesin.
+        var touched = 0, resumes = [];
+        ['touchstart','pointerdown','mousedown','keydown'].forEach(function(e){
+            window.addEventListener(e, function(){ touched = Date.now(); }, true);
+        });
+        try {
+            Object.defineProperty(document, 'hidden', { configurable: true, get: function(){ return false; } });
+            Object.defineProperty(document, 'visibilityState', { configurable: true, get: function(){ return 'visible'; } });
+            document.addEventListener('visibilitychange', function(e){ e.stopImmediatePropagation(); }, true);
+        } catch (e) {}
+        document.addEventListener('pause', function(e){
+            var v = e.target;
+            if (!v || v.tagName != 'VIDEO' || v.ended || skipping) return;
+            if (Date.now() - touched < 1500) return;
+            setTimeout(function(){
+                if (!v.paused || v.ended || Date.now() - touched < 1500) return;
+                var now = Date.now();
+                resumes = resumes.filter(function(t){ return now - t < 60000; });
+                if (resumes.length >= 8) return;
+                resumes.push(now);
+                var p = v.play(); if (p && p.catch) p.catch(function(){});
+            }, 400);
+        }, true);
     })()"""
 
     /** Daha önce açılmış Kısıtlı Mod'u kapatır (PREF çerezinden f2=8000000 çıkarılır). */

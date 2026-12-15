@@ -289,6 +289,7 @@ fun Context.pill(
     res: Int? = null,
     selected: Boolean = false,
     heightDp: Int = 40,
+    textSp: Float = 15f,
     onClick: () -> Unit,
 ) = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
@@ -299,8 +300,9 @@ fun Context.pill(
     neonGlow(selected, 6)
     setPadding(dp(16), 0, dp(16), 0)
     layoutParams = LinearLayout.LayoutParams(WRAP, dp(heightDp))
-    if (res != null) addView(icon(res, 20), lp(dp(20), dp(20)).margins(r = dp(8)))
-    addView(label(text, 15f, bold = selected))
+    val ic = (textSp * 4 / 3).toInt()
+    if (res != null) addView(icon(res, ic), lp(dp(ic), dp(ic)).margins(r = dp(8)))
+    addView(label(text, textSp, bold = selected))
     onTap(onClick)
 }
 

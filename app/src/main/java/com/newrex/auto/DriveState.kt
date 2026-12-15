@@ -202,12 +202,17 @@ object DriveState {
         return (known + listOfNotNull(lastLocation)).maxByOrNull { it.time }
     }
 
+    private var lastSource = -1
+
     private fun update() {
         val speed0 = carSpeed ?: obdSpeed ?: gpsSpeed
         speedKmh.value = speed0?.let { it * 3.6f }
         speedFromCar.value = carSpeed != null || obdSpeed != null
         forced?.let { driving.value = it; return }
         val speed = speed0 ?: return
+        // Hız kaynağı değişince (OBD koptu → GPS) sıçrama ani hızlanma/sert fren sayılmasın
+        val src = if (carSpeed != null) 0 else if (obdSpeed != null) 1 else 2
+        if (src != lastSource) { lastSource = src; com.newrex.auto.data.TripStats.sourceChanged() }
         com.newrex.auto.data.TripStats.onSpeed(speed, android.os.SystemClock.elapsedRealtime())
         // Eşik arası boşluk, trafikte dur-kalk sırasında görüntünün sürekli yanıp sönmesini önler
         if (speed > DRIVING_ABOVE_MS) { driving.value = true; stoppedSince = 0L }

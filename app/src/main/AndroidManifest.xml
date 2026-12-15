@@ -133,6 +133,14 @@
         </provider>
 
         <receiver
+            android:name=".ObdPauseReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.newrex.auto.OBD_PAUSE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".CarEntryReceiver"
             android:exported="false">
             <intent-filter>

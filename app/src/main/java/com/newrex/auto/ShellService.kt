@@ -58,10 +58,16 @@ class ShellService : IShellService.Stub() {
     /** "Uygulama yayını" profilli eşlik eden cihaz kaydı (yoksa bir kez oluşturulur); kayıt numarası. */
     private fun association(): Int? {
         val user = exec("am get-current-user").trim().toIntOrNull() ?: 0
-        fun find() = exec("cmd companiondevice list $user").lineSequence()
-            .map { it.split('|').map { p -> p.trim() } }
-            .firstOrNull { it.size >= 3 && it[1] == "com.android.shell" && it[2].equals(MAC, ignoreCase = true) }
-            ?.get(0)?.toIntOrNull()
+        fun find(): Int? {
+            val out = exec("cmd companiondevice list $user")
+            // Eski biçim: "id | paket | mac"; Android 17: "Association{mId=5, ..., mPackageName='...', mDeviceMacAddress=..."
+            out.lineSequence().map { it.split('|').map { p -> p.trim() } }
+                .firstOrNull { it.size >= 3 && it[1] == "com.android.shell" && it[2].equals(MAC, ignoreCase = true) }
+                ?.get(0)?.toIntOrNull()?.let { return it }
+            return Regex("""mId=(\d+)[^}]*?mPackageName='com\.android\.shell'[^}]*?mDeviceMacAddress=([0-9a-fA-F:]+)""")
+                .findAll(out).firstOrNull { it.groupValues[2].equals(MAC, ignoreCase = true) }
+                ?.groupValues?.get(1)?.toIntOrNull()
+        }
         find()?.let { return it }
         exec("cmd companiondevice associate $user com.android.shell $MAC android.app.role.COMPANION_DEVICE_APP_STREAMING")
         return find()
