@@ -19,8 +19,8 @@ android {
         applicationId = "com.newrex.auto"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.7.1"
+        versionCode = 21
+        versionName = "1.7.2"
         // Harita kütüphanesi her işlemci türü için ayrı dosya getiriyor; telefonlarda sadece ARM kullanılıyor
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

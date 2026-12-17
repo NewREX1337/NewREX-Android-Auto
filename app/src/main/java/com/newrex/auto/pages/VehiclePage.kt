@@ -421,12 +421,19 @@ class VehiclePage(ui: CarUi) : Page(ui) {
                 return true
             }
 
+            // Dar (8 inç gibi) ekranlarda kadran tüm genişliği kaplar: üstteki düğmeler ve alttaki sayfa tuşları
+            // kadranın üstüne binmesin diye kadrana üstten ve alttan yer bırakılır. Geniş ekranda görünüm aynı kalır.
+            private fun narrow(w: Int) = w < dp(1300)
+            private fun topPad(w: Int) = if (narrow(w)) dp(60) else 0
+            private fun botPad(w: Int) = if (narrow(w)) dp(64) else 0
+
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 val w = r - l; val h = b - t
                 val side = dp(50)   // sağdaki sayfa noktaları
                 val cw = w - side
-                cluster.layout(0, 0, cw, h)
-                val cr = cluster.centerRect(cw, h)
+                val top = topPad(w); val ch = h - top - botPad(w)
+                cluster.layout(0, top, cw, top + ch)
+                val cr = cluster.centerRect(cw, ch).apply { offset(0f, top.toFloat()) }
                 center.layout(cr.left.toInt(), cr.top.toInt() + dp(8), cr.right.toInt(), cr.bottom.toInt())
                 val tw = toggle.measuredWidth; val th = toggle.measuredHeight
                 toggle.layout((cw - tw) / 2, dp(6), (cw + tw) / 2, dp(6) + th)
@@ -446,7 +453,8 @@ class VehiclePage(ui: CarUi) : Page(ui) {
                 navCard.measure(MeasureSpec.makeMeasureSpec((measuredWidth * 0.5f).toInt(), MeasureSpec.AT_MOST), un)
                 garageBtn.measure(un, MeasureSpec.makeMeasureSpec(dp(50), MeasureSpec.EXACTLY))
                 styleBtn.measure(un, MeasureSpec.makeMeasureSpec(dp(34), MeasureSpec.EXACTLY))
-                val w = measuredWidth - dp(50); val h = measuredHeight
+                val w = measuredWidth - dp(50)
+                val h = measuredHeight - topPad(measuredWidth) - botPad(measuredWidth)
                 val cr = cluster.centerRect(w, h)
                 center.measure(MeasureSpec.makeMeasureSpec(cr.width().toInt(), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(cr.height().toInt() - dp(8), MeasureSpec.EXACTLY))

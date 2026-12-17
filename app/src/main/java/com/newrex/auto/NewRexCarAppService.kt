@@ -110,7 +110,7 @@ class NewRexSession : Session() {
 class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback {
     private val handler = Handler(Looper.getMainLooper())
     private var virtualDisplay: VirtualDisplay? = null
-    private var presentation: Presentation? = null
+    private var presentation: android.app.Dialog? = null
     private var ui: CarUi? = null
     private var width = 0
     private var height = 0
@@ -132,14 +132,41 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
      * Uygulama açıkken sol altta NewREX'in geri/ev düğmeleri: ayrı, küçük bir pencere. Sadece kendi alanını
      * kapladığı için uygulamaya giden dokunuşları engellemez.
      */
-    private var appBar: Presentation? = null
+    private var appBar: android.app.Dialog? = null
+
+    /**
+     * Araç ekranına çizilen pencere. Android 16+ araç ekranında başka bir uygulama açılınca "sunum" pencerelerini
+     * kendisi siliyor ve yenisine izin vermiyor (uygulamadan çıkınca ekran siyah kalıyordu). Ekranı yardımcı
+     * kurduysa "üstte göster" türünde pencere kullanılır: sistem ona dokunmaz. İzin yoksa eski yönteme dönülür.
+     */
+    private fun carWindow(display: android.view.Display): android.app.Dialog {
+        if (android.os.Build.VERSION.SDK_INT >= 36 && DirectApps.shellDisplay && !noOverlay && DirectApps.overlayAllowed(carContext)) runCatching {
+            val type = android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            val wc = carContext.createDisplayContext(display).createWindowContext(type, null)
+            return android.app.Dialog(wc, R.style.Theme_NewREX_Car).apply {
+                setCanceledOnTouchOutside(false)
+                setCancelable(false)
+                window?.apply {
+                    setType(type)
+                    clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                    setGravity(android.view.Gravity.FILL)
+                }
+                overlayWindows = true
+            }
+        }.onFailure { Log.w(TAG, "Üstte pencere olmadı, sunum penceresi kullanılıyor", it) }
+        overlayWindows = false
+        return Presentation(carContext, display, R.style.Theme_NewREX_Car)
+    }
+    private var overlayWindows = false
+    private var noOverlay = false
 
     private fun showAppBar(on: Boolean) {
         appBar?.let { runCatching { it.dismiss() } }
         appBar = null
         if (!on) return
         val display = carDisplay ?: return
-        val p = Presentation(carContext, display, R.style.Theme_NewREX_Car)
+        val p = carWindow(display)
         val c = p.context
         val d = c.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
@@ -339,7 +366,7 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
         carDisplay = display
         startSurfaceWatch()
         DirectApps.displayId = display.displayId
-        val p = Presentation(carContext, display, R.style.Theme_NewREX_Car)
+        val p = carWindow(display)
         // Saydam olabilsin: telefon uygulaması açıkken NewREX'in arkasındaki uygulama görünür
         p.window?.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
         presentation = p
@@ -362,6 +389,15 @@ class SurfaceScreen(carContext: CarContext) : Screen(carContext), SurfaceCallbac
             p.show()
         } catch (e: Exception) {
             Log.e(TAG, "Araç ekranı açılamadı", e)
+            if (overlayWindows && !noOverlay) {
+                // "Üstte göster" izni işlememiş: eski pencere türüyle baştan kur
+                noOverlay = true
+                ui?.destroy(); ui = null
+                presentation = null
+                scope.coroutineContext[kotlinx.coroutines.Job]?.children?.forEach { it.cancel() }
+                showOn(display)
+                return
+            }
         }
         Log.i(TAG, "Yüzey ${width}x$height dpi=$dpi")
     }

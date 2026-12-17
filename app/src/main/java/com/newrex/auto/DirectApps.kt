@@ -196,8 +196,14 @@ object DirectApps {
         val id = withContext(Dispatchers.IO) { runCatching { s.createDisplay(name, w, h, dpi, surface) }.getOrDefault(-1) }
         shellDisplay = id >= 0
         displayAwake = id >= 0 && runCatching { s.displayStaysAwake() }.getOrDefault(false)
+        // Araç ekranına "üstte göster" penceresi çizebilmek için izin (yalnızca NewREX'in kendi araç ekranında kullanılır)
+        if (id >= 0 && !android.provider.Settings.canDrawOverlays(ctx)) withContext(Dispatchers.IO) {
+            runCatching { s.exec("appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW allow") }
+        }
         return id.takeIf { it >= 0 }
     }
+
+    fun overlayAllowed(ctx: Context) = runCatching { android.provider.Settings.canDrawOverlays(ctx) }.getOrDefault(false)
 
     fun resizeDisplay(w: Int, h: Int, dpi: Int) { runCatching { service?.resizeDisplay(w, h, dpi) } }
     /** false: yardımcı (kabuk) süreci ölmüş ya da cevap vermiyor; ekran ona bağlı olduğundan yeniden kurulmalı. */
